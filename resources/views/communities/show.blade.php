@@ -20,6 +20,7 @@
                         </span>
                     @endif
                 </div>
+                @if($canViewContent)
                 <p class="text-xs text-slate-600 leading-relaxed">
                     @if(is_array($about))
                         {{ $about['content'] ?? $about['description'] ?? $community->description ?? 'Belum ada deskripsi untuk komunitas ini.' }}
@@ -63,8 +64,14 @@
                             class="font-semibold text-slate-700">{{ $community->created_at ? $community->created_at->format('d M Y') : '-' }}</span>
                     </div>
                 </div>
+                @else
+                <p class="text-xs text-slate-500 leading-relaxed">
+                    Komunitas ini bersifat privat. Detail informasi, aturan, dan daftar pengelola hanya terlihat oleh anggota terdaftar.
+                </p>
+                @endif
             </div>
 
+            @if($canViewContent)
             <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs">
                 <div class="flex items-center justify-between mb-3">
                     <h4 class="text-sm font-bold text-slate-800">Aturan</h4>
@@ -140,6 +147,7 @@
                     @endforelse
                 </div>
             </div>
+            @endif
         </div>
     </x-slot>
 
@@ -224,12 +232,7 @@
                         </button>
 
                         @auth
-                            @php
-                                $isMod = $community->isModerator(Auth::user());
-                                $isOwnerOrAdmin = Auth::user()->isAdmin() || Auth::user()->id === $community->created_by;
-                            @endphp
-
-                            @if($isOwnerOrAdmin || $isMod)
+                            @if(Auth::user()->can('manageRules', $community))
                                 <a href="{{ route('communities.edit', $community->name) }}"
                                     class="px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -296,7 +299,7 @@
         @endif
 
         @auth
-            @if($community->isModerator(Auth::user()) || Auth::user()->isAdmin())
+            @can('manageRules', $community)
                 <div
                     class="bg-purple-50/70 border border-purple-200/80 rounded-2xl p-3.5 flex items-center gap-2.5 text-xs text-purple-800 font-medium shadow-2xs">
                     <svg class="w-4 h-4 text-purple-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -304,10 +307,13 @@
                             d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z">
                         </path>
                     </svg>
-                    <span>Kamu moderator di komunitas ini. Pengaturan &amp; moderasi dapat diakses melalui tombol Ruang
-                        Moderasi.</span>
+                    @can('update', $community)
+                        <span>Kamu pengelola komunitas ini. Pengaturan lengkap, aturan, dan moderator dapat diakses melalui tombol Ruang Moderasi.</span>
+                    @else
+                        <span>Kamu moderator di komunitas ini. Pengelolaan aturan, informasi tentang komunitas, dan moderasi konten dapat diakses melalui tombol Ruang Moderasi.</span>
+                    @endcan
                 </div>
-            @endif
+            @endcan
         @endauth
 
         <div x-show="currentTab === 'diskusi'" class="space-y-4">
@@ -448,6 +454,7 @@
         </div>
 
         <div x-show="currentTab === 'tentang'" style="display: none;" class="space-y-4">
+            @if($canViewContent)
             <div class="bg-white rounded-3xl p-6 sm:p-7 border border-slate-100 shadow-xs space-y-6">
                 <div>
                     <h3 class="text-sm font-bold text-slate-900 mb-2">Tentang c/{{ $community->name }}</h3>
@@ -546,9 +553,17 @@
                     </div>
                 </div>
             </div>
+            @else
+            <div class="bg-white rounded-3xl p-10 border border-slate-200/80 shadow-xs text-center space-y-2">
+                <div class="text-2xl">🔒</div>
+                <h3 class="text-sm font-bold text-slate-900">Informasi Terbatas</h3>
+                <p class="text-xs text-slate-500">Hanya anggota komunitas privat ini yang dapat melihat informasi detail dan aturan.</p>
+            </div>
+            @endif
         </div>
 
         <div x-show="currentTab === 'anggota'" style="display: none;" class="space-y-4">
+            @if($canViewContent)
             <div class="bg-white rounded-3xl p-6 sm:p-7 border border-slate-100 shadow-xs">
                 <div class="flex items-center justify-between mb-4">
                     <div>
@@ -621,6 +636,13 @@
                     @endforelse
                 </div>
             </div>
+            @else
+            <div class="bg-white rounded-3xl p-10 border border-slate-200/80 shadow-xs text-center space-y-2">
+                <div class="text-2xl">🔒</div>
+                <h3 class="text-sm font-bold text-slate-900">Daftar Anggota Terbatas</h3>
+                <p class="text-xs text-slate-500">Hanya anggota komunitas privat ini yang dapat melihat daftar anggota.</p>
+            </div>
+            @endif
         </div>
 
     </div>

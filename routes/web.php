@@ -90,9 +90,12 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
 Route::get('/communities', [CommunityController::class, 'index'])->name('communities.index');
 Route::get('/explore', [CommunityController::class, 'index'])->name('communities.explore');
-Route::get('/api/communities/check-name', [CommunityController::class, 'checkName'])->name('communities.check-name');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/api/communities/check-name', [CommunityController::class, 'checkName'])
+        ->middleware('throttle:30,1')
+        ->name('communities.check-name');
+
     Route::get('/communities/create', [CommunityController::class, 'create'])->name('communities.create');
     Route::post('/communities', [CommunityController::class, 'store'])->name('communities.store');
 
@@ -104,6 +107,7 @@ Route::middleware('auth')->group(function () {
 
     Route::put('/c/{community:name}/about', [CommunityController::class, 'updateAbout'])->name('communities.about.update');
 
+    Route::put('/c/{community:name}/rules', [CommunityController::class, 'syncRules'])->name('communities.rules.sync');
     Route::post('/c/{community:name}/rules', [CommunityController::class, 'addRule'])->name('communities.rules.add');
     Route::put('/c/{community:name}/rules/{ruleId}', [CommunityController::class, 'updateRule'])->name('communities.rules.update');
     Route::delete('/c/{community:name}/rules/{ruleId}', [CommunityController::class, 'deleteRule'])->name('communities.rules.delete');

@@ -10,6 +10,10 @@ class CommentPolicy
 {
     public function create(User $user, Post $post): bool
     {
+        if ($post->community && !$post->community->canBeViewedBy($user)) {
+            return false;
+        }
+
         return true;
     }
 

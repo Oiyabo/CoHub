@@ -41,6 +41,7 @@ class CommunityController extends Controller
     }
 
     $communities = Community::with('creator')
+        ->visibleTo(Auth::user())
         ->withCount(['posts', 'moderators'])
         ->when($category, function ($query, $category) {
             $query->where('category', $category);
@@ -99,7 +100,7 @@ class CommunityController extends Controller
 
         $user = Auth::user();
         $isMember = $community->isMember($user);
-        $canViewContent = !$community->is_private || ($user && ($user->isAdmin() || $isMember));
+        $canViewContent = $community->canBeViewedBy($user);
 
         $posts = $canViewContent
             ? $community->posts()
@@ -110,11 +111,13 @@ class CommunityController extends Controller
                 ->paginate(10)
             : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 10);
 
-        $moderators = $community->moderators()->get();
-        $members = $community->members()->withPivot('role')->latest('community_members.created_at')->get();
+        $moderators = $canViewContent ? $community->moderators()->get() : collect();
+        $members = $canViewContent
+            ? $community->members()->withPivot('role')->latest('community_members.created_at')->get()
+            : collect();
 
-        $rules = $community->rules ?? [];
-        $about = $community->about ?? $community->description;
+        $rules = $canViewContent ? ($community->rules ?? []) : [];
+        $about = $canViewContent ? ($community->about ?? $community->description) : null;
 
         return view('communities.show', compact(
             'community',
@@ -198,31 +201,14 @@ class CommunityController extends Controller
 
             // Update Aturan (Rules) berbarengan
             if ($request->has('rules')) {
-                $rawRules = $request->input('rules');
-                if (is_string($rawRules)) {
-                    $rawRules = json_decode($rawRules, true) ?? [];
-                }
-                if (is_array($rawRules)) {
-                    $cleanedRules = [];
-                    foreach ($rawRules as $idx => $r) {
-                        $text = is_array($r) ? trim($r['text'] ?? $r['title'] ?? '') : trim((string) $r);
-                        if (!empty($text)) {
-                            $cleanedRules[] = [
-                                'id' => is_array($r) ? (string) ($r['id'] ?? (time() . $idx)) : (string) (time() . $idx),
-                                'title' => $text,
-                                'text' => $text,
-                                'description' => null,
-                            ];
-                        }
-                    }
-                    $community->rules = $cleanedRules;
-                }
+                $community->rules = $this->sanitizeRules($request->input('rules'));
             }
 
             $community->save();
 
             // Update Moderator (berbarengan)
             if ($request->has('moderators')) {
+                Gate::authorize('assignModerator', $community);
                 $submittedModIds = array_map('intval', (array) $request->input('moderators', []));
                 $ownerId = (int) $community->created_by;
 
@@ -292,10 +278,13 @@ class CommunityController extends Controller
         ImageService::delete($community->banner_path);
         ImageService::delete($community->avatar_path);
         $name = $community->name;
+        $deletedByGlobalAdmin = Auth::user()->isAdmin() && Auth::id() !== $community->created_by;
         $community->delete();
 
+        $suffix = $deletedByGlobalAdmin ? ' oleh Administrator.' : '.';
+
         return redirect()->route('communities.index')
-            ->with('success', "Komunitas c/{$name} berhasil dihapus oleh Administrator.");
+            ->with('success', "Komunitas c/{$name} berhasil dihapus{$suffix}");
     }
 
     public function checkName(Request $request): JsonResponse
@@ -408,7 +397,7 @@ class CommunityController extends Controller
             return back()->with('error', "Komunitas c/{$community->name} sedang ditutup oleh Administrator.");
         }
 
-        if ($community->is_private && !Auth::user()->isAdmin() && $community->created_by !== Auth::id()) {
+        if ($community->is_private && !Auth::user()->isAdmin() && $community->created_by !== Auth::id() && !Auth::user()->isAdminOf($community->id)) {
             return back()->with('error', 'Komunitas ini bersifat privat. Akses masuk hanya melalui undangan atau persetujuan pengelola.');
         }
 
@@ -434,10 +423,50 @@ class CommunityController extends Controller
     {
         Gate::authorize('manageRules', $community);
 
-        $community->update(['about' => $request->validated()]);
+        $currentAbout = is_array($community->about) ? $community->about : [];
+        $community->update([
+            'about' => array_merge($currentAbout, $request->validated()),
+        ]);
 
         return redirect()->route('communities.edit', ['community' => $community->name, 'tab' => 'tentang'])
             ->with('success', 'Informasi Tentang Komunitas berhasil diperbarui!');
+    }
+
+    public function syncRules(Request $request, Community $community): RedirectResponse
+    {
+        Gate::authorize('manageRules', $community);
+
+        $community->rules = $this->sanitizeRules($request->input('rules'));
+        $community->save();
+
+        return redirect()->route('communities.edit', ['community' => $community->name, 'tab' => 'aturan'])
+            ->with('success', 'Aturan komunitas berhasil diperbarui.');
+    }
+
+    private function sanitizeRules(mixed $rawRules): array
+    {
+        if (is_string($rawRules)) {
+            $rawRules = json_decode($rawRules, true) ?? [];
+        }
+
+        if (!is_array($rawRules)) {
+            return [];
+        }
+
+        $cleanedRules = [];
+        foreach ($rawRules as $idx => $r) {
+            $text = is_array($r) ? trim($r['text'] ?? $r['title'] ?? '') : trim((string) $r);
+            if ($text !== '') {
+                $cleanedRules[] = [
+                    'id' => is_array($r) ? (string) ($r['id'] ?? (time() . $idx)) : (string) (time() . $idx),
+                    'title' => $text,
+                    'text' => $text,
+                    'description' => is_array($r) && !empty($r['description']) ? trim((string) $r['description']) : null,
+                ];
+            }
+        }
+
+        return $cleanedRules;
     }
 
     public function addRule(CommunityRuleRequest $request, Community $community): JsonResponse|RedirectResponse

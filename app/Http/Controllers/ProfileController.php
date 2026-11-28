@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\User;
 use App\Services\ImageService;
+use App\Support\PostFeed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -29,12 +30,20 @@ class ProfileController extends Controller
             $tab = 'posts';
         }
 
-        // Statistik profil
-        $postCount = $user->posts()->count();
-        $commentCount = $user->comments()->count();
+        $viewer = $request->user();
 
-        // Menggabungkan komunitas yang dibuat dan dimoderasi.
-        $communityCount = $user->joinedCommunities()->count();
+        // Statistik profil (hanya menghitung konten/komunitas yang boleh dilihat viewer)
+        $postCount = $user->posts()
+            ->tap(fn ($q) => PostFeed::applyCommunityVisibility($q, $viewer))
+            ->count();
+        $commentCount = $user->comments()
+            ->whereHas('post', fn ($q) => PostFeed::applyCommunityVisibility($q, $viewer))
+            ->count();
+
+        // Menggabungkan komunitas yang dibuat dan dimoderasi/diikuti yang terlihat oleh viewer.
+        $communityCount = $user->joinedCommunities()
+            ->visibleTo($viewer)
+            ->count();
 
         // Data default untuk masing-masing tab.
         $posts = collect();
@@ -46,6 +55,7 @@ class ProfileController extends Controller
         // Tab Postingan
         if ($tab === 'posts') {
             $posts = $user->posts()
+                ->tap(fn ($q) => PostFeed::applyCommunityVisibility($q, $viewer))
                 ->with(['user', 'community', 'votes'])
                 ->withCount('comments')
                 ->latest()
@@ -57,6 +67,7 @@ class ProfileController extends Controller
         if ($tab === 'replies') {
             $replies = $user->comments()
                 ->whereNotNull('parent_id')
+                ->whereHas('post', fn ($q) => PostFeed::applyCommunityVisibility($q, $viewer))
                 ->with([
                     'post.community',
                     'parent.user',
@@ -69,6 +80,7 @@ class ProfileController extends Controller
         // Tab Vote
         if ($tab === 'votes') {
             $postVotes = $user->votes()
+                ->whereHas('post', fn ($q) => PostFeed::applyCommunityVisibility($q, $viewer))
                 ->with([
                     'post.user',
                     'post.community',
@@ -78,6 +90,7 @@ class ProfileController extends Controller
                 ->get();
 
             $commentVotes = $user->commentVotes()
+                ->whereHas('comment.post', fn ($q) => PostFeed::applyCommunityVisibility($q, $viewer))
                 ->with([
                     'comment.user',
                     'comment.post.community',
@@ -90,6 +103,7 @@ class ProfileController extends Controller
         // Tab Komunitas
         if ($tab === 'communities') {
             $communities = $user->joinedCommunities()
+                ->visibleTo($viewer)
                 ->withCount('posts')
                 ->orderBy('name')
                 ->get();

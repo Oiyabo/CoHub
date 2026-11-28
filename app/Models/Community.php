@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -87,6 +88,37 @@ class Community extends Model
         }
 
         return $this->members()->where('users.id', $user->id)->exists();
+    }
+
+    public function canBeViewedBy(?User $user): bool
+    {
+        if (!$this->is_private) {
+            return true;
+        }
+
+        if (!$user) {
+            return false;
+        }
+
+        return $user->isAdmin()
+            || $user->id === $this->created_by
+            || $this->isMember($user);
+    }
+
+    public function scopeVisibleTo(Builder $query, ?User $user = null): Builder
+    {
+        if ($user && $user->isAdmin()) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $q) use ($user) {
+            $q->where('is_private', false);
+
+            if ($user) {
+                $q->orWhere('created_by', $user->id)
+                    ->orWhereHas('members', fn (Builder $members) => $members->where('users.id', $user->id));
+            }
+        });
     }
 
     public function getBannerUrlAttribute(): ?string

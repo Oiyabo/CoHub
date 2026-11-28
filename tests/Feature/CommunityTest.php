@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Comment;
 use App\Models\Community;
 use App\Models\Post;
 use App\Models\User;
@@ -217,5 +218,347 @@ class CommunityTest extends TestCase
         $res->assertOk();
         $res->assertJsonPath('success', true);
         $res->assertJsonPath('user.email', 'target@example.com');
+    }
+
+    public function test_private_community_is_hidden_from_public_list_and_sidebar_for_guests_and_non_members(): void
+    {
+        $creator = User::factory()->create();
+        $member = User::factory()->create();
+        $outsider = User::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $publicComm = Community::create([
+            'name' => 'komunitas-terbuka',
+            'description' => 'Terbuka untuk semua',
+            'created_by' => $creator->id,
+            'is_private' => false,
+        ]);
+
+        $privateComm = Community::create([
+            'name' => 'komunitas-rahasia-m08',
+            'description' => 'Khusus anggota',
+            'created_by' => $creator->id,
+            'is_private' => true,
+        ]);
+        $privateComm->members()->attach($creator->id, ['role' => 'admin']);
+        $privateComm->members()->attach($member->id, ['role' => 'member']);
+
+        // Guest: tidak melihat komunitas privat di /communities maupun sidebar beranda
+        $this->get(route('communities.index'))
+            ->assertOk()
+            ->assertSee('c/' . $publicComm->name)
+            ->assertDontSee('c/' . $privateComm->name);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('c/' . $publicComm->name)
+            ->assertDontSee('c/' . $privateComm->name);
+
+        // Non-member: juga tidak melihat komunitas privat di /communities, /explore, dan sidebar /dashboard
+        $this->actingAs($outsider)->get(route('communities.index'))
+            ->assertOk()
+            ->assertSee('c/' . $publicComm->name)
+            ->assertDontSee('c/' . $privateComm->name);
+
+        $this->actingAs($outsider)->get(route('communities.explore'))
+            ->assertOk()
+            ->assertDontSee('c/' . $privateComm->name);
+
+        $this->actingAs($outsider)->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee('c/' . $privateComm->name);
+
+        // Member, Creator, dan Admin: tetap melihat komunitas privat
+        $this->actingAs($member)->get(route('communities.index'))
+            ->assertOk()
+            ->assertSee('c/' . $privateComm->name);
+
+        $this->actingAs($creator)->get(route('communities.index'))
+            ->assertOk()
+            ->assertSee('c/' . $privateComm->name);
+
+        $this->actingAs($admin)->get(route('communities.index'))
+            ->assertOk()
+            ->assertSee('c/' . $privateComm->name);
+    }
+
+    public function test_private_community_detail_hides_members_moderators_and_rules_from_non_members(): void
+    {
+        $creator = User::factory()->create(['name' => 'Pembuat Rahasia']);
+        $member = User::factory()->create(['name' => 'Anggota Rahasia']);
+        $outsider = User::factory()->create();
+
+        $comm = Community::create([
+            'name' => 'privat-terkunci',
+            'description' => 'Deskripsi privat',
+            'created_by' => $creator->id,
+            'is_private' => true,
+            'rules' => [['id' => '1', 'title' => 'Aturan Rahasia Komunitas']],
+            'about' => ['content' => 'Cerita internal privat'],
+        ]);
+        $comm->members()->attach($creator->id, ['role' => 'admin']);
+        $comm->members()->attach($member->id, ['role' => 'member']);
+
+        $resOutsider = $this->actingAs($outsider)->get(route('communities.show', $comm->name));
+        $resOutsider->assertOk()
+            ->assertViewHas('canViewContent', false)
+            ->assertSee('Komunitas Ini Bersifat Privat')
+            ->assertDontSee('Pembuat Rahasia')
+            ->assertDontSee('Anggota Rahasia')
+            ->assertDontSee('Aturan Rahasia Komunitas')
+            ->assertDontSee('Cerita internal privat');
+
+        $resMember = $this->actingAs($member)->get(route('communities.show', $comm->name));
+        $resMember->assertOk()
+            ->assertViewHas('canViewContent', true)
+            ->assertSee('Pembuat Rahasia')
+            ->assertSee('Anggota Rahasia')
+            ->assertSee('Aturan Rahasia Komunitas')
+            ->assertSee('Cerita internal privat');
+    }
+
+    public function test_non_member_cannot_interact_with_private_community_posts_or_join_directly(): void
+    {
+        $creator = User::factory()->create();
+        $outsider = User::factory()->create();
+
+        $comm = Community::create([
+            'name' => 'privat-interaksi',
+            'created_by' => $creator->id,
+            'is_private' => true,
+        ]);
+        $comm->members()->attach($creator->id, ['role' => 'admin']);
+
+        $post = Post::create([
+            'user_id' => $creator->id,
+            'community_id' => $comm->id,
+            'title' => 'Post Privat',
+            'content' => 'Konten privat',
+            'status' => 'published',
+        ]);
+
+        $comment = Comment::create([
+            'user_id' => $creator->id,
+            'post_id' => $post->id,
+            'content' => 'Komentar privat',
+        ]);
+
+        // Tidak boleh join langsung
+        $this->actingAs($outsider)->post(route('communities.join', $comm->name))
+            ->assertSessionHas('error');
+        $this->assertFalse($comm->isMember($outsider));
+
+        // Tidak boleh baca komentar, tambah komentar, balas, vote, atau simpan post privat
+        $this->actingAs($outsider)->getJson(route('comments.index', $post))->assertForbidden();
+        $this->actingAs($outsider)->postJson(route('comments.store', $post), ['content' => 'Nyusup'])->assertForbidden();
+        $this->actingAs($outsider)->postJson(route('comments.reply', $comment), ['content' => 'Nyusup'])->assertForbidden();
+        $this->actingAs($outsider)->postJson(route('api.posts.vote', $post), ['vote_type' => 'upvote'])->assertForbidden();
+        $this->actingAs($outsider)->postJson(route('api.comments.vote', $comment), ['vote_type' => 'upvote'])->assertForbidden();
+        $this->actingAs($outsider)->post(route('saved.store', $post))->assertForbidden();
+    }
+
+    public function test_private_community_posts_and_membership_are_hidden_on_public_profile(): void
+    {
+        $creator = User::factory()->create(['username' => 'creator_privat']);
+        $member = User::factory()->create(['username' => 'member_privat']);
+        $outsider = User::factory()->create(['username' => 'outsider_user']);
+
+        $privateComm = Community::create([
+            'name' => 'privat-profil',
+            'created_by' => $creator->id,
+            'is_private' => true,
+        ]);
+        $privateComm->members()->attach($creator->id, ['role' => 'admin']);
+        $privateComm->members()->attach($member->id, ['role' => 'member']);
+
+        $privatePost = Post::create([
+            'user_id' => $creator->id,
+            'community_id' => $privateComm->id,
+            'title' => 'Judul Postingan Privat di Profil',
+            'content' => 'Isi rahasia',
+            'status' => 'published',
+        ]);
+
+        // Guest & non-member tidak melihat postingan maupun komunitas privat di profil creator
+        $this->get(route('profile.show', ['user' => $creator->username, 'tab' => 'posts']))
+            ->assertOk()
+            ->assertDontSee($privatePost->title);
+
+        $this->actingAs($outsider)->get(route('profile.show', ['user' => $creator->username, 'tab' => 'communities']))
+            ->assertOk()
+            ->assertDontSee('c/' . $privateComm->name);
+
+        // Sesama anggota tetap bisa melihat
+        $this->actingAs($member)->get(route('profile.show', ['user' => $creator->username, 'tab' => 'posts']))
+            ->assertOk()
+            ->assertSee($privatePost->title);
+
+        $this->actingAs($member)->get(route('profile.show', ['user' => $creator->username, 'tab' => 'communities']))
+            ->assertOk()
+            ->assertSee('c/' . $privateComm->name);
+    }
+
+    public function test_member_and_non_member_cannot_access_community_management_routes(): void
+    {
+        $creator = User::factory()->create();
+        $member = User::factory()->create();
+        $outsider = User::factory()->create();
+
+        $comm = Community::create([
+            'name' => 'role-boundary-comm',
+            'description' => 'Uji batas peran',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+        ]);
+        $comm->members()->attach($creator->id, ['role' => 'admin']);
+        $comm->members()->attach($member->id, ['role' => 'member']);
+
+        foreach ([$member, $outsider] as $actor) {
+            $this->actingAs($actor)->get(route('communities.edit', $comm->name))->assertForbidden();
+            $this->actingAs($actor)->put(route('communities.update', $comm->name), [
+                'name' => $comm->name,
+                'category' => 'Teknologi',
+            ])->assertForbidden();
+            $this->actingAs($actor)->put(route('communities.about.update', $comm->name), [
+                'content' => 'Dibajak',
+            ])->assertForbidden();
+            $this->actingAs($actor)->put(route('communities.rules.sync', $comm->name), [
+                'rules' => json_encode([['id' => '1', 'text' => 'Aturan palsu']]),
+            ])->assertForbidden();
+            $this->actingAs($actor)->postJson(route('communities.rules.add', $comm->name), [
+                'title' => 'Aturan palsu',
+            ])->assertForbidden();
+            $this->actingAs($actor)->postJson(route('communities.rules.reset-default', $comm->name))->assertForbidden();
+            $this->actingAs($actor)->get(route('communities.moderators.index', $comm->name))->assertForbidden();
+            $this->actingAs($actor)->postJson(route('communities.moderators.lookup', $comm->name), [
+                'email' => $member->email,
+            ])->assertForbidden();
+            $this->actingAs($actor)->postJson(route('communities.moderators.add', $comm->name), [
+                'email' => $member->email,
+            ])->assertForbidden();
+            $this->actingAs($actor)->deleteJson(route('communities.moderators.remove', [$comm->name, $member->id]))->assertForbidden();
+            $this->actingAs($actor)->delete(route('communities.destroy', $comm->name))->assertForbidden();
+        }
+    }
+
+    public function test_moderator_can_manage_rules_and_about_only_in_own_community_and_cannot_update_delete_or_manage_moderators(): void
+    {
+        $creator = User::factory()->create();
+        $moderator = User::factory()->create();
+        $member = User::factory()->create();
+
+        $ownComm = Community::create([
+            'name' => 'comm-mod-own',
+            'description' => 'Komunitas A',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+        ]);
+        $ownComm->members()->attach($creator->id, ['role' => 'admin']);
+        $ownComm->members()->attach($moderator->id, ['role' => 'moderator']);
+        $ownComm->members()->attach($member->id, ['role' => 'member']);
+
+        $otherComm = Community::create([
+            'name' => 'comm-mod-other',
+            'description' => 'Komunitas B',
+            'category' => 'Kampus',
+            'created_by' => $creator->id,
+        ]);
+        $otherComm->members()->attach($creator->id, ['role' => 'admin']);
+
+        // 1. Moderator boleh membuka edit dalam Mode Moderator (tanpa kontrol update/moderator/delete)
+        $this->actingAs($moderator)->get(route('communities.edit', $ownComm->name))
+            ->assertOk()
+            ->assertSee('Mode Moderator')
+            ->assertSee('Simpan Tentang Komunitas')
+            ->assertSee('Simpan Aturan Komunitas')
+            ->assertDontSee('Simpan Seluruh Perubahan')
+            ->assertDontSee('Tambah Moderator')
+            ->assertDontSee('Hapus komunitas');
+
+        // 2. Moderator boleh memperbarui Tentang & Aturan di komunitas yang dimoderasinya
+        $this->actingAs($moderator)->put(route('communities.about.update', $ownComm->name), [
+            'content' => 'Tentang oleh moderator',
+        ])->assertRedirect(route('communities.edit', ['community' => $ownComm->name, 'tab' => 'tentang']));
+        $this->assertSame('Tentang oleh moderator', $ownComm->fresh()->about['content']);
+
+        $this->actingAs($moderator)->put(route('communities.rules.sync', $ownComm->name), [
+            'rules' => json_encode([['id' => '10', 'text' => 'Aturan oleh moderator']]),
+        ])->assertRedirect(route('communities.edit', ['community' => $ownComm->name, 'tab' => 'aturan']));
+        $this->assertSame('Aturan oleh moderator', $ownComm->fresh()->rules[0]['title']);
+
+        $this->actingAs($moderator)->postJson(route('communities.rules.add', $ownComm->name), [
+            'title' => 'Aturan tambahan',
+        ])->assertOk()->assertJson(['success' => true]);
+
+        // 3. Moderator TIDAK boleh mengubah identitas/privasi utama, kelola moderator, atau hapus komunitas
+        $this->actingAs($moderator)->put(route('communities.update', $ownComm->name), [
+            'name' => 'comm-mod-own-hijacked',
+            'category' => 'Teknologi',
+        ])->assertForbidden();
+        $this->assertSame('comm-mod-own', $ownComm->fresh()->name);
+
+        $this->actingAs($moderator)->get(route('communities.moderators.index', $ownComm->name))->assertForbidden();
+        $this->actingAs($moderator)->postJson(route('communities.moderators.lookup', $ownComm->name), [
+            'email' => $member->email,
+        ])->assertForbidden();
+        $this->actingAs($moderator)->postJson(route('communities.moderators.add', $ownComm->name), [
+            'email' => $member->email,
+        ])->assertForbidden();
+        $this->actingAs($moderator)->deleteJson(route('communities.moderators.remove', [$ownComm->name, $creator->id]))->assertForbidden();
+        $this->actingAs($moderator)->delete(route('communities.destroy', $ownComm->name))->assertForbidden();
+
+        // 4. Isolasi komunitas: moderator commA tidak punya akses kelola aturan di commB
+        $this->actingAs($moderator)->get(route('communities.edit', $otherComm->name))->assertForbidden();
+        $this->actingAs($moderator)->put(route('communities.about.update', $otherComm->name), [
+            'content' => 'Lintas komunitas',
+        ])->assertForbidden();
+        $this->actingAs($moderator)->put(route('communities.rules.sync', $otherComm->name), [
+            'rules' => json_encode([['id' => '1', 'text' => 'Lintas komunitas']]),
+        ])->assertForbidden();
+    }
+
+    public function test_creator_and_global_admin_have_full_management_rights_and_owner_cannot_be_demoted(): void
+    {
+        $creator = User::factory()->create();
+        $otherCreator = User::factory()->create();
+        $member = User::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $comm = Community::create([
+            'name' => 'comm-owner-admin',
+            'description' => 'Komunitas milik creator',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+        ]);
+        $comm->members()->attach($creator->id, ['role' => 'admin']);
+        $comm->members()->attach($member->id, ['role' => 'member']);
+
+        // Creator bisa lihat kontrol penuh & angkat/copot member sebagai moderator
+        $this->actingAs($creator)->get(route('communities.edit', $comm->name))
+            ->assertOk()
+            ->assertSee('Simpan Seluruh Perubahan')
+            ->assertSee('Tambah Moderator')
+            ->assertSee('Hapus komunitas');
+
+        $this->actingAs($creator)->postJson(route('communities.moderators.add', $comm->name), [
+            'email' => $member->email,
+        ])->assertOk();
+        $this->assertTrue($comm->fresh()->isModerator($member));
+
+        // Owner tidak bisa dicopot dari moderator dan tidak bisa leave komunitas sendiri
+        $this->actingAs($creator)->deleteJson(route('communities.moderators.remove', [$comm->name, $creator->id]))
+            ->assertStatus(422);
+        $this->actingAs($creator)->delete(route('communities.leave', $comm->name))
+            ->assertSessionHas('error');
+
+        // Creator lain tidak berhak mengelola komunitas ini
+        $this->actingAs($otherCreator)->get(route('communities.edit', $comm->name))->assertForbidden();
+        $this->actingAs($otherCreator)->delete(route('communities.destroy', $comm->name))->assertForbidden();
+
+        // Global Admin bisa mengelola dan menghapus komunitas siapa pun
+        $this->actingAs($admin)->get(route('communities.edit', $comm->name))->assertOk();
+        $this->actingAs($admin)->delete(route('communities.destroy', $comm->name))
+            ->assertRedirect(route('communities.index'));
+        $this->assertDatabaseMissing('communities', ['id' => $comm->id]);
     }
 }

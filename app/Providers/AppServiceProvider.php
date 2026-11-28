@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Community;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -23,7 +24,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         View::composer('layouts.app', function ($view) {
-            $view->with('globalCommunities', Community::withCount('posts')->get());
+            $view->with(
+                'globalCommunities',
+                Community::visibleTo(Auth::user())->withCount('posts')->get()
+            );
         });
     }
 }
