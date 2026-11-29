@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\Community;
+use App\Models\Post;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -82,5 +84,139 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
         $response->assertRedirect('/');
+    }
+
+    public function test_session_id_is_regenerated_on_login_and_invalidated_on_logout(): void
+    {
+        $user = User::factory()->create();
+
+        $this->get('/');
+        $initialSessionId = session()->getId();
+        $initialToken = csrf_token();
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertRedirect(route('dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+        $loggedInSessionId = session()->getId();
+        $this->assertNotSame($initialSessionId, $loggedInSessionId);
+
+        $this->post('/logout')->assertRedirect('/');
+        $this->assertGuest();
+        $this->assertNotSame($loggedInSessionId, session()->getId());
+        $this->assertNotSame($initialToken, csrf_token());
+    }
+
+    public function test_blocked_user_active_session_is_invalidated_immediately(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $author = User::factory()->create();
+        $post = Post::create([
+            'user_id' => $author->id,
+            'title' => 'Post Uji',
+            'content' => 'Konten uji',
+            'status' => 'published',
+        ]);
+
+        // Login normal
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertRedirect(route('dashboard', absolute: false));
+
+        $sessionIdBeforeBlock = session()->getId();
+
+        // User diblokir saat sesi masih aktif (simulasikan request berikutnya yang memuat ulang user dari session/DB)
+        $user->update(['is_blocked' => true]);
+        $this->app['auth']->forgetGuards();
+
+        // Request halaman terproteksi harus memutus sesi
+        $this->get(route('dashboard'))
+            ->assertRedirect('/?auth=login')
+            ->assertSessionHasErrors('email');
+
+        $this->assertGuest();
+        $this->assertNotSame($sessionIdBeforeBlock, session()->getId());
+
+        // Request JSON saat user diblokir juga harus memutus sesi & mengembalikan 403
+        $this->actingAs($user->fresh())
+            ->postJson(route('api.posts.vote', $post), ['vote_type' => 'upvote'])
+            ->assertStatus(403)
+            ->assertJson(['success' => false]);
+        $this->assertGuest();
+
+        // Admin yang diblokir juga harus ter-logout dan sesi di-invalidate saat akses /admin
+        $blockedAdmin = User::factory()->create(['role' => 'admin', 'is_blocked' => true]);
+        $this->actingAs($blockedAdmin)
+            ->get(route('admin.dashboard'))
+            ->assertRedirect('/?auth=login');
+        $this->assertGuest();
+    }
+
+    public function test_login_rate_limiting_blocks_after_five_failed_attempts(): void
+    {
+        $user = User::factory()->create();
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', [
+                'email' => $user->email,
+                'password' => 'wrong-password',
+            ])->assertSessionHasErrors('email');
+        }
+
+        $response = $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+    }
+
+    public function test_protected_routes_require_authentication(): void
+    {
+        $author = User::factory()->create();
+        $community = Community::create([
+            'name' => 'comm-auth-check',
+            'created_by' => $author->id,
+        ]);
+        $post = Post::create([
+            'user_id' => $author->id,
+            'community_id' => $community->id,
+            'title' => 'Post Uji Auth',
+            'content' => 'Konten',
+            'status' => 'published',
+        ]);
+
+        // Halaman & aksi web yang wajib login harus redirect ke login
+        $this->get(route('dashboard'))->assertRedirect(route('login'));
+        $this->get(route('search.index'))->assertRedirect(route('login'));
+        $this->get(route('profile.edit'))->assertRedirect(route('login'));
+        $this->get(route('saved.index'))->assertRedirect(route('login'));
+        $this->get(route('notifications.index'))->assertRedirect(route('login'));
+        $this->get(route('communities.create'))->assertRedirect(route('login'));
+        $this->get(route('communities.edit', $community->name))->assertRedirect(route('login'));
+        $this->get(route('posts.drafts'))->assertRedirect(route('login'));
+        $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
+
+        // Endpoint JSON / API yang wajib login harus mengembalikan 401
+        $this->getJson(route('communities.check-name', ['name' => 'comm-auth-check']))->assertUnauthorized();
+        $this->postJson(route('api.posts.vote', $post), ['vote_type' => 'upvote'])->assertUnauthorized();
+        $this->postJson(route('comments.store', $post), ['content' => 'Tes'])->assertUnauthorized();
+        $this->postJson(route('reports.store'), [
+            'reportable_type' => 'post',
+            'reportable_id' => $post->id,
+            'reason' => 'Spam',
+        ])->assertUnauthorized();
+    }
+
+    public function test_authenticated_user_is_redirected_away_from_guest_auth_routes(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get(route('login'))->assertRedirect(route('dashboard', absolute: false));
+        $this->actingAs($user)->get(route('register'))->assertRedirect(route('dashboard', absolute: false));
     }
 }

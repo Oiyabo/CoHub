@@ -65,11 +65,15 @@ class LoginRequest extends FormRequest
         }
 
         if (Auth::user()->isBlocked()) {
-            Auth::logout();
+            Auth::guard('web')->logout();
+            $this->session()->invalidate();
+            $this->session()->regenerateToken();
             RateLimiter::clear($this->throttleKey());
 
+            $errorKey = $this->has('login') ? 'login' : 'email';
+
             throw ValidationException::withMessages([
-                'email' => 'Akun Anda telah diblokir oleh Administrator.',
+                $errorKey => 'Akun Anda telah diblokir oleh Administrator.',
             ]);
         }
 

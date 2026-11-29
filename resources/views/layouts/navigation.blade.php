@@ -197,9 +197,14 @@
 
                             <div class="w-8 h-8 rounded-xl
                                 {{ $isAdmin ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700' }}
-                                flex items-center justify-center font-bold text-xs shrink-0">
+                                flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
 
-                                {{ $initials }}
+                                @if(Auth::user()->avatar_url)
+                                    <img src="{{ Auth::user()->avatar_url }}" alt="{{ Auth::user()->name }}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+                                    <span style="display: none;">{{ $initials }}</span>
+                                @else
+                                    <span>{{ $initials }}</span>
+                                @endif
                             </div>
 
                             <div class="hidden lg:flex flex-col text-left leading-tight">
@@ -247,29 +252,11 @@
 
                             <a href="{{ route('saved.index') }}"
                                 class="flex items-center gap-2 px-4 py-2.5 text-slate-700 hover:bg-slate-50 transition-colors">
-
-                                <svg class="w-4 h-4"
-                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M6 4.75A1.75 1.75 0 017.75 3h8.5A1.75 1.75 0 0118 4.75V21l-6-3.5L6 21V4.75Z">
-                                    </path>
-                                </svg>
-
                                 Tersimpan
                             </a>
 
                             <a href="{{ route('posts.drafts') }}"
                                 class="flex items-center gap-2 px-4 py-2.5 text-slate-700 hover:bg-slate-50 transition-colors">
-
-                                <svg class="w-4 h-4"
-                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M7 3h7l5 5v13H5V3h2zm7 0v5h5M8 13h8M8 17h8">
-                                    </path>
-                                </svg>
-
                                 Draft
                             </a>
 

@@ -22,13 +22,7 @@ class CommunityPolicy
 
     public function view(?User $user, Community $community): bool
     {
-        if (!$community->is_private) {
-            return true;
-        }
-        if (!$user) {
-            return false;
-        }
-        return $user->isAdmin() || $user->id === $community->created_by || $community->isMember($user);
+        return $community->canBeViewedBy($user);
     }
 
     public function create(User $user): bool

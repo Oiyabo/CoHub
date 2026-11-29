@@ -3,27 +3,36 @@
 namespace App\Http\Controllers;
 
 use App\Models\Post;
+use App\Support\PostFeed;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class SavedPostController extends Controller
 {
     public function index(Request $request): View
     {
-        $posts = $request->user()
+        $postsQuery = $request->user()
             ->savedPosts()
             ->where('status', 'published')
             ->with(['user', 'community', 'votes'])
             ->withCount('comments')
-            ->orderBy('saved_posts.created_at', 'desc')
-            ->paginate(10);
+            ->orderBy('saved_posts.created_at', 'desc');
+
+        PostFeed::applyCommunityVisibility($postsQuery, $request->user());
+
+        $posts = $postsQuery->paginate(10);
 
         return view('saved.index', compact('posts'));
     }
 
     public function store(Request $request, Post $post): RedirectResponse
     {
+        if ($post->community && $post->community->is_private) {
+            Gate::authorize('view', $post->community);
+        }
+
         $request->user()
             ->savedPosts()
             ->syncWithoutDetaching([$post->id]);

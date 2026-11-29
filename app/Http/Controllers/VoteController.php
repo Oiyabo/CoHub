@@ -16,6 +16,15 @@ class VoteController extends Controller
     {
         $user = Auth::user();
 
+        $post->loadMissing('community');
+
+        if ($post->community && !$post->community->canBeViewedBy($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki akses ke komunitas privat ini.',
+            ], 403);
+        }
+
         if (($post->status ?? 'published') !== 'published') {
             return response()->json([
                 'success' => false,
@@ -101,6 +110,15 @@ class VoteController extends Controller
     public function voteComment(Request $request, Comment $comment)
     {
         $user = Auth::user();
+
+        $comment->loadMissing('post.community');
+
+        if ($comment->post?->community && !$comment->post->community->canBeViewedBy($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki akses ke komunitas privat ini.',
+            ], 403);
+        }
 
         if ($comment->deleted_at !== null || $comment->isHidden()) {
             return response()->json([

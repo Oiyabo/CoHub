@@ -79,15 +79,7 @@ class SearchController extends Controller
         }
 
         // Komunitas privat hanya terlihat oleh pihak yang berhak.
-        if (! $user->isAdmin()) {
-            $communitiesQuery->where(function (Builder $query) use ($user) {
-                $query->where('is_private', false)
-                    ->orWhere('created_by', $user->id)
-                    ->orWhereHas('members', function (Builder $members) use ($user) {
-                        $members->where('users.id', $user->id);
-                    });
-            });
-        }
+        $communitiesQuery->visibleTo($user);
 
         $communities = $communitiesQuery
             ->latest()

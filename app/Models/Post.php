@@ -33,6 +33,11 @@ class Post extends Model
         return $this->belongsTo(Community::class);
     }
 
+    public function images(): HasMany
+    {
+        return $this->hasMany(PostImage::class);
+    }
+
     public function comments(): HasMany
     {
         return $this->hasMany(Comment::class);

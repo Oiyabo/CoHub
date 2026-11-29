@@ -17,36 +17,40 @@
             <!-- 2. Widget "Lagi ramai" -->
             <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs">
                 <h4 class="text-sm font-bold text-slate-800 mb-4">Lagi ramai</h4>
+
                 <div class="space-y-3.5">
-                    <div class="flex items-center gap-3">
-                        <span
-                            class="w-6 h-6 rounded-full bg-blue-50 text-blue-600 font-bold text-xs flex items-center justify-center shrink-0">1</span>
-                        <div>
-                            <p class="text-xs font-bold text-slate-800 hover:text-blue-600 cursor-pointer">
-                                #SupabasePooler</p>
-                            <p class="text-[10px] text-slate-400">1,2 rb post</p>
+                    @forelse ($trendingCommunities as $community)
+                        <div class="flex items-center gap-3">
+                            <span class="w-6 h-6 rounded-full
+                                {{ $loop->first
+                                    ? 'bg-blue-50 text-blue-600'
+                                    : ($loop->iteration === 2
+                                        ? 'bg-emerald-50 text-emerald-600'
+                                        : 'bg-amber-50 text-amber-600') }}
+                                font-bold text-xs flex items-center justify-center shrink-0">
+                                {{ $loop->iteration }}
+                            </span>
+
+                            <div class="min-w-0">
+                                <p class="text-xs font-bold text-slate-800 truncate">
+                                    #{{ $community->name }}
+                                </p>
+
+                                <p class="text-[10px] text-slate-400">
+                                    {{ number_format($community->posts_count) }} post
+                                    ·
+                                    {{ number_format($community->votes_count) }} vote
+                                </p>
+                            </div>
                         </div>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <span
-                            class="w-6 h-6 rounded-full bg-emerald-50 text-emerald-600 font-bold text-xs flex items-center justify-center shrink-0">2</span>
-                        <div>
-                            <p class="text-xs font-bold text-slate-800 hover:text-blue-600 cursor-pointer">
-                                #PemrogramanWebLanjut</p>
-                            <p class="text-[10px] text-slate-400">840 post</p>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <span
-                            class="w-6 h-6 rounded-full bg-amber-50 text-amber-600 font-bold text-xs flex items-center justify-center shrink-0">3</span>
-                        <div>
-                            <p class="text-xs font-bold text-slate-800 hover:text-blue-600 cursor-pointer">
-                                #Laravel12Breeze</p>
-                            <p class="text-[10px] text-slate-400">620 post</p>
-                        </div>
-                    </div>
+                    @empty
+                        <p class="text-xs text-slate-400">
+                            Belum ada komunitas yang ramai.
+                        </p>
+                    @endforelse
                 </div>
             </div>
+
         </div>
     </x-slot>
 

@@ -12,6 +12,47 @@
         </button>
     </div>
 
+    {{-- Widget Lagi Ramai --}}
+    <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs">
+        <h4 class="text-sm font-bold text-slate-800 mb-4">
+            Lagi ramai
+        </h4>
+
+        <div class="space-y-3">
+            @forelse ($trendingCommunities as $community)
+                <div class="flex items-center gap-3">
+
+                    <div class="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0
+                        {{ $loop->first
+                            ? 'bg-blue-100 text-blue-700'
+                            : ($loop->iteration === 2
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : 'bg-amber-100 text-amber-700') }}">
+                        {{ $loop->iteration }}
+                    </div>
+
+                    <div class="min-w-0">
+                        <p class="text-xs font-bold text-slate-800 truncate">
+                            #{{ $community->name }}
+                        </p>
+
+                        <p class="text-[10px] text-slate-400">
+                            {{ number_format($community->posts_count) }} post
+                            .
+                            {{ number_format($community->votes_count) }} vote
+                        </p>
+                    </div>
+
+                </div>
+            @empty
+                <p class="text-xs text-slate-400">
+                    Belum ada komunitas yang ramai.
+                </p>
+            @endforelse
+        </div>
+    </div>
+
+    {{-- Widget Komunitas Pilihan (kode lama, tidak diubah) --}}
     <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs">
         <div class="flex items-center justify-between mb-3.5">
             <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">

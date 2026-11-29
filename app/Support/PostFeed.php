@@ -60,23 +60,16 @@ class PostFeed
             $query->whereHas('user', fn ($u) => $u->where('posts_hidden', false));
         }
 
-        $query->where(function (Builder $q) use ($user) {
-            $q->whereHas('community', fn($c) => $c->where('is_private', false))
-                ->orWhereNull('community_id');
+        self::applyCommunityVisibility($query, $user);
+    }
 
-            if ($user) {
-                if ($user->isAdmin()) {
-                    $q->orWhereNotNull('community_id');
-                } else {
-                    $q->orWhereHas('community', function ($c) use ($user) {
-                        $c->where('is_private', true)
-                            ->where(function ($sub) use ($user) {
-                                $sub->where('created_by', $user->id)
-                                    ->orWhereHas('members', fn($m) => $m->where('users.id', $user->id));
-                            });
-                    });
-                }
-            }
+    public static function applyCommunityVisibility(Builder $query, ?User $user = null): void
+    {
+        $user = $user ?? auth()->user();
+
+        $query->where(function (Builder $q) use ($user) {
+            $q->whereNull('community_id')
+                ->orWhereHas('community', fn (Builder $c) => $c->visibleTo($user));
         });
     }
 

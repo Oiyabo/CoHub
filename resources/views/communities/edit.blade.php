@@ -36,11 +36,15 @@
             x-data="communitySidebarManager()"
             class="space-y-4 cohub-scroll-right pr-2 pb-12">
 
-            <!-- Hidden Inputs to associate with main form via HTML5 form attribute -->
-            <input type="hidden" name="rules" :value="JSON.stringify(rules)" form="community-edit-form">
-            <template x-for="mod in moderators" :key="mod.id">
-                <input type="hidden" name="moderators[]" :value="mod.id" form="community-edit-form">
-            </template>
+            @can('update', $community)
+                <!-- Hidden Inputs to associate with main form via HTML5 form attribute -->
+                <input type="hidden" name="rules" :value="JSON.stringify(rules)" form="community-edit-form">
+                @can('assignModerator', $community)
+                    <template x-for="mod in moderators" :key="mod.id">
+                        <input type="hidden" name="moderators[]" :value="mod.id" form="community-edit-form">
+                    </template>
+                @endcan
+            @endcan
 
             <!-- ================= CARD 1: ATURAN KOMUNITAS ================= -->
             <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs space-y-3.5">
@@ -105,6 +109,19 @@
                     </svg>
                     <span>Tambah Aturan</span>
                 </button>
+
+                @cannot('update', $community)
+                    <form action="{{ route('communities.rules.sync', $community->name) }}" method="POST"
+                        onsubmit="this.querySelector('input[name=rules]').value = JSON.stringify(window.Alpine.$data(this.closest('[data-sidebar-manager]')).rules)">
+                        @csrf
+                        @method('PUT')
+                        <input type="hidden" name="rules" :value="JSON.stringify(rules)">
+                        <button type="submit"
+                            class="w-full py-2.5 px-4 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition cursor-pointer">
+                            Simpan Aturan Komunitas
+                        </button>
+                    </form>
+                @endcannot
             </div>
 
             <!-- ================= CARD 2: MODERATOR KOMUNITAS ================= -->
@@ -146,19 +163,22 @@
                                 </div>
                             </div>
 
-                            <!-- Tombol Copot (Hanya jika bukan Owner) -->
-                            <template x-if="!mod.is_owner">
-                                <button type="button" @click="removeModerator(index, mod.name)" title="Hapus dari daftar moderator"
-                                    class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                                    </svg>
-                                </button>
-                            </template>
+                            <!-- Tombol Copot (Hanya jika bukan Owner dan user berhak kelola moderator) -->
+                            @can('assignModerator', $community)
+                                <template x-if="!mod.is_owner">
+                                    <button type="button" @click="removeModerator(index, mod.name)" title="Hapus dari daftar moderator"
+                                        class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                        </svg>
+                                    </button>
+                                </template>
+                            @endcan
                         </div>
                     </template>
                 </div>
 
+                @can('assignModerator', $community)
                 <!-- TOMBOL ADD DI BAWAH DENGAN SIZE SEUKURAN SATU LIST (EXPAND & COLLAPSE) -->
                 <button type="button" @click="addModOpen = !addModOpen"
                     class="w-full py-2.5 px-4 rounded-2xl border-2 border-dashed border-slate-200 hover:border-purple-400 bg-slate-50/50 hover:bg-purple-50/30 text-slate-600 hover:text-purple-600 font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
@@ -247,6 +267,9 @@
                         </div>
                     </div>
                 </div>
+                @else
+                    <p class="text-[11px] text-slate-400 pt-1">Penambahan &amp; pencopotan moderator hanya dapat dilakukan oleh Pembuat Komunitas atau Admin.</p>
+                @endcan
             </div>
 
         </div>
@@ -269,33 +292,39 @@
                 </div>
             </div>
 
-            <!-- SWITCH PRIVATE-PUBLIC DI HEADER (SATU BARIS DENGAN HEADER) -->
+            <!-- SWITCH PRIVATE-PUBLIC DI HEADER (KHUSUS CREATOR / ADMIN) -->
             <div class="flex items-center gap-3">
-                <div class="flex items-center gap-2 bg-white px-3 py-1.5 rounded-2xl border border-slate-200/90 shadow-2xs">
-                    <span class="text-xs font-semibold cursor-pointer select-none transition"
-                        @click="isPrivate = '0'"
-                        :class="isPrivate === '0' ? 'text-blue-600 font-bold' : 'text-slate-400'">
-                        Publik
-                    </span>
+                @can('update', $community)
+                    <div class="flex items-center gap-2 bg-white px-3 py-1.5 rounded-2xl border border-slate-200/90 shadow-2xs">
+                        <span class="text-xs font-semibold cursor-pointer select-none transition"
+                            @click="isPrivate = '0'"
+                            :class="isPrivate === '0' ? 'text-blue-600 font-bold' : 'text-slate-400'">
+                            Publik
+                        </span>
 
-                    <button type="button"
-                        @click="isPrivate = isPrivate === '1' ? '0' : '1'"
-                        :class="isPrivate === '1' ? 'bg-amber-500' : 'bg-blue-600'"
-                        class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
-                        role="switch" :aria-checked="isPrivate === '1'">
-                        <span :class="isPrivate === '1' ? 'translate-x-5' : 'translate-x-0'"
-                            class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out"></span>
-                    </button>
+                        <button type="button"
+                            @click="isPrivate = isPrivate === '1' ? '0' : '1'"
+                            :class="isPrivate === '1' ? 'bg-amber-500' : 'bg-blue-600'"
+                            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+                            role="switch" :aria-checked="isPrivate === '1'">
+                            <span :class="isPrivate === '1' ? 'translate-x-5' : 'translate-x-0'"
+                                class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out"></span>
+                        </button>
 
-                    <span class="text-xs font-semibold cursor-pointer select-none transition flex items-center gap-1"
-                        @click="isPrivate = '1'"
-                        :class="isPrivate === '1' ? 'text-amber-600 font-bold' : 'text-slate-400'">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
-                        </svg>
-                        <span>Privat</span>
+                        <span class="text-xs font-semibold cursor-pointer select-none transition flex items-center gap-1"
+                            @click="isPrivate = '1'"
+                            :class="isPrivate === '1' ? 'text-amber-600 font-bold' : 'text-slate-400'">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+                            </svg>
+                            <span>Privat</span>
+                        </span>
+                    </div>
+                @else
+                    <span class="px-3 py-1.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                        Mode Moderator · {{ $community->is_private ? 'Privat' : 'Publik' }}
                     </span>
-                </div>
+                @endcan
 
                 <a href="{{ route('communities.moderation.index', $community->name) }}"
                     class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition shadow-2xs">
@@ -320,7 +349,8 @@
             </div>
         @endif
 
-        <!-- ================= FORM UTAMA (SATU CARD UTUH) ================= -->
+        @can('update', $community)
+        <!-- ================= FORM UTAMA (SATU CARD UTUH UNTUK CREATOR / ADMIN) ================= -->
         <form id="community-edit-form" action="{{ route('communities.update', $community->name) }}" method="POST"
             enctype="multipart/form-data" onsubmit="syncSidebarInputsBeforeSubmit(this)" class="space-y-5">
             @csrf
@@ -589,6 +619,79 @@
                 </button>
             </div>
         </form>
+        @else
+        <!-- ================= FORM KHUSUS MODERATOR (TENTANG KOMUNITAS SAJA) ================= -->
+        <div class="bg-purple-50/70 border border-purple-200/80 rounded-2xl p-4 text-xs text-purple-800 leading-relaxed">
+            Sebagai <strong>Moderator</strong>, Anda dapat memperbarui bagian <strong>Tentang Komunitas</strong> (cerita, pedoman, tautan) serta <strong>Aturan Komunitas</strong> di panel kanan. Pengaturan identitas utama, privasi, daftar moderator, dan penghapusan komunitas hanya tersedia untuk Pembuat Komunitas atau Admin.
+        </div>
+
+        <form action="{{ route('communities.about.update', $community->name) }}" method="POST" class="space-y-5">
+            @csrf
+            @method('PUT')
+
+            <div class="bg-white rounded-3xl p-6 sm:p-7 border border-slate-100 shadow-xs space-y-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50/80 p-4 rounded-2xl border border-slate-100">
+                    <div>
+                        <span class="block text-[11px] font-semibold text-slate-400">Nama Komunitas</span>
+                        <span class="text-xs font-bold text-slate-800">c/{{ $community->name }}</span>
+                    </div>
+                    <div>
+                        <span class="block text-[11px] font-semibold text-slate-400">Kategori</span>
+                        <span class="text-xs font-bold text-slate-800">{{ $community->category ?? '-' }}</span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Deskripsi Lengkap / Cerita Komunitas</label>
+                    <textarea name="content" rows="4"
+                        placeholder="Tuliskan latar belakang terbentuknya komunitas, topik apa saja yang dibahas, dan siapa saja yang cocok bergabung..."
+                        class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 leading-relaxed resize-none">{{ old('content', is_array($community->about) ? ($community->about['content'] ?? $community->about['description'] ?? '') : ($community->about ?? $community->description)) }}</textarea>
+                    @error('content')
+                        <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Pedoman &amp; Nilai Komunitas <span class="font-normal text-slate-400">(Opsional)</span></label>
+                    <textarea name="guidelines" rows="3"
+                        class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 leading-relaxed resize-none">{{ old('guidelines', is_array($community->about) ? ($community->about['guidelines'] ?? '') : '') }}</textarea>
+                    @error('guidelines')
+                        <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Website Resmi / Blog</label>
+                        <input type="url" name="website"
+                            value="{{ old('website', is_array($community->about) ? ($community->about['website'] ?? '') : '') }}"
+                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Server Discord</label>
+                        <input type="url" name="discord"
+                            value="{{ old('discord', is_array($community->about) ? ($community->about['discord'] ?? '') : '') }}"
+                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">GitHub / Forum / Akun Media Sosial</label>
+                        <input type="url" name="github"
+                            value="{{ old('github', is_array($community->about) ? ($community->about['github'] ?? '') : '') }}"
+                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <a href="{{ route('communities.show', $community->name) }}"
+                    class="px-5 py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-800 transition">Batal</a>
+                <button type="submit"
+                    class="px-7 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-semibold text-xs shadow-xs transition cursor-pointer">
+                    Simpan Tentang Komunitas
+                </button>
+            </div>
+        </form>
+        @endcan
 
         <!-- ================= ZONA BERBAHAYA: HAPUS KOMUNITAS ================= -->
         @can('delete', $community)

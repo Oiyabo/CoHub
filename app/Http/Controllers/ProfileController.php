@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\User;
+use App\Services\ImageService;
+use App\Support\PostFeed;
 use App\Support\SafeSchema;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,17 +31,24 @@ class ProfileController extends Controller
             $tab = 'posts';
         }
 
+        $viewer = $request->user();
         $hasHiddenComments = SafeSchema::hasColumn('comments', 'is_hidden');
 
-        // Statistik profil
-        $postCount = $user->posts()->where('status', 'published')->count();
+        // Statistik profil (hanya menghitung konten/komunitas yang boleh dilihat viewer)
+        $postCount = $user->posts()
+            ->where('status', 'published')
+            ->tap(fn ($q) => PostFeed::applyCommunityVisibility($q, $viewer))
+            ->count();
         $commentCount = $user->comments()
             ->whereNull('deleted_at')
             ->when($hasHiddenComments, fn ($q) => $q->where('is_hidden', false))
+            ->whereHas('post', fn ($q) => $q->where('status', 'published')->tap(fn ($p) => PostFeed::applyCommunityVisibility($p, $viewer)))
             ->count();
 
-        // Menggabungkan komunitas yang dibuat dan dimoderasi.
-        $communityCount = $user->joinedCommunities()->count();
+        // Menggabungkan komunitas yang dibuat dan dimoderasi/diikuti yang terlihat oleh viewer.
+        $communityCount = $user->joinedCommunities()
+            ->visibleTo($viewer)
+            ->count();
 
         // Data default untuk masing-masing tab.
         $posts = collect();
@@ -52,8 +61,9 @@ class ProfileController extends Controller
         if ($tab === 'posts') {
             $posts = $user->posts()
                 ->where('status', 'published')
-                ->with(['user', 'community', 'votes'])
-                ->withCount('comments')
+                ->tap(fn ($q) => PostFeed::applyCommunityVisibility($q, $viewer))
+                ->with(['user', 'community', 'images', 'votes'])
+                ->withCount(['comments' => fn ($q) => $q->whereNull('deleted_at')->when($hasHiddenComments, fn ($c) => $c->where('is_hidden', false))])
                 ->latest()
                 ->paginate(6, ['*'], 'posts_page')
                 ->withQueryString();
@@ -65,6 +75,7 @@ class ProfileController extends Controller
                 ->whereNull('deleted_at')
                 ->when($hasHiddenComments, fn ($q) => $q->where('is_hidden', false))
                 ->whereNotNull('parent_id')
+                ->whereHas('post', fn ($q) => $q->where('status', 'published')->tap(fn ($p) => PostFeed::applyCommunityVisibility($p, $viewer)))
                 ->with([
                     'post.community',
                     'parent.user',
@@ -77,6 +88,7 @@ class ProfileController extends Controller
         // Tab Vote
         if ($tab === 'votes') {
             $postVotes = $user->votes()
+                ->whereHas('post', fn ($q) => $q->where('status', 'published')->tap(fn ($p) => PostFeed::applyCommunityVisibility($p, $viewer)))
                 ->with([
                     'post.user',
                     'post.community',
@@ -86,6 +98,11 @@ class ProfileController extends Controller
                 ->get();
 
             $commentVotes = $user->commentVotes()
+                ->whereHas('comment', function ($q) use ($hasHiddenComments, $viewer) {
+                    $q->whereNull('deleted_at')
+                        ->when($hasHiddenComments, fn ($c) => $c->where('is_hidden', false))
+                        ->whereHas('post', fn ($p) => $p->where('status', 'published')->tap(fn ($c) => PostFeed::applyCommunityVisibility($c, $viewer)));
+                })
                 ->with([
                     'comment.user',
                     'comment.post.community',
@@ -98,6 +115,7 @@ class ProfileController extends Controller
         // Tab Komunitas
         if ($tab === 'communities') {
             $communities = $user->joinedCommunities()
+                ->visibleTo($viewer)
                 ->withCount('posts')
                 ->orderBy('name')
                 ->get();
@@ -128,10 +146,43 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
-        $user->fill($request->validated());
+        $validated = $request->validated();
+        unset($validated['avatar'], $validated['banner']);
+
+        $user->fill($validated);
 
         if ($user->isDirty('email')) {
             $user->email_verified_at = null;
+        }
+
+        if ($request->hasFile('avatar')) {
+            $oldAvatar = $user->avatar_path;
+            $newAvatar = ImageService::compressAndStore(
+                $request->file('avatar'),
+                'avatars',
+                maxWidth: 400,
+                disk: 'public'
+            );
+            $user->avatar_path = $newAvatar;
+
+            if ($oldAvatar) {
+                ImageService::delete($oldAvatar, disk: 'public');
+            }
+        }
+
+        if ($request->hasFile('banner')) {
+            $oldBanner = $user->banner_path;
+            $newBanner = ImageService::compressAndStore(
+                $request->file('banner'),
+                'banners',
+                maxWidth: 1600,
+                disk: 'public'
+            );
+            $user->banner_path = $newBanner;
+
+            if ($oldBanner) {
+                ImageService::delete($oldBanner, disk: 'public');
+            }
         }
 
         $user->save();
