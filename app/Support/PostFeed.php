@@ -6,6 +6,7 @@ use App\Models\Post;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection as SupportCollection;
 
 class PostFeed
@@ -22,10 +23,16 @@ class PostFeed
         $user = $user ?? auth()->user();
 
         $hasCommentHidden = SafeSchema::hasColumn('comments', 'is_hidden');
+        $hasPostImages = SafeSchema::hasTable('post_images');
+
+        $relations = ['user.moderatedCommunities', 'community', 'votes', 'comments.user', 'comments.votes'];
+        if ($hasPostImages) {
+            $relations[] = 'images';
+        }
 
         $query = Post::query()
             ->where('status', 'published')
-            ->with(['user.moderatedCommunities', 'community', 'votes', 'comments.user', 'comments.votes'])
+            ->with($relations)
             ->withCount([
                 'comments' => fn($q) => $q->whereNull('deleted_at')->when($hasCommentHidden, fn ($c) => $c->where('is_hidden', false)),
                 'votes as upvotes_count' => fn($q) => $q->where('vote_type', 'upvote'),
@@ -52,7 +59,7 @@ class PostFeed
         return $query->pluck('id');
     }
 
-    public static function applyVisibility(Builder $query, ?User $user = null): void
+    public static function applyVisibility(Builder|Relation $query, ?User $user = null): void
     {
         $user = $user ?? auth()->user();
 
@@ -63,17 +70,17 @@ class PostFeed
         self::applyCommunityVisibility($query, $user);
     }
 
-    public static function applyCommunityVisibility(Builder $query, ?User $user = null): void
+    public static function applyCommunityVisibility(Builder|Relation $query, ?User $user = null): void
     {
         $user = $user ?? auth()->user();
 
         $query->where(function (Builder $q) use ($user) {
-            $q->whereNull('community_id')
+            $q->whereNull('posts.community_id')
                 ->orWhereHas('community', fn (Builder $c) => $c->visibleTo($user));
         });
     }
 
-    public static function applyOrder(Builder $query, ?string $tab, ?User $user = null): void
+    public static function applyOrder(Builder|Relation $query, ?string $tab, ?User $user = null): void
     {
         $tab = self::normalizeTab($tab);
         $user = $user ?? auth()->user();

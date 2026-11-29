@@ -102,10 +102,6 @@ class ModerationNotification extends Notification
         return route('admin.users.index');
     }
 
-    /**
-     * Dispatch a user-scoped moderation notice directly to a single recipient
-     * (e.g. content author or reporter).
-     */
     public static function sendToUser(
         User $actor,
         string $actionType,
@@ -126,9 +122,6 @@ class ModerationNotification extends Notification
         ));
     }
 
-    /**
-     * Dispatch moderation notification to authorized recipients only.
-     */
     public static function send(
         User $actor,
         string $actionType,
@@ -136,7 +129,6 @@ class ModerationNotification extends Notification
         ?Community $community = null,
         array $extra = []
     ): void {
-        // Platform actions go to global admins; community actions go to admins + that community's moderators.
         if ($community) {
             $admins = User::where('role', 'admin')->get();
             $moderators = $community->members()
@@ -158,17 +150,14 @@ class ModerationNotification extends Notification
         }
 
         foreach ($recipients as $recipient) {
-            // Do not notify the actor who triggered the action
             if ($recipient->id === $actor->id) {
                 continue;
             }
 
-            // Do not notify the target user of the moderation action
             if ($targetUser && $recipient->id === $targetUser->id) {
                 continue;
             }
 
-            // Recipient must be an admin or a moderator/owner of the involved community
             $isAuthorized = $recipient->isAdmin() || ($community && (
                 $recipient->id === $community->created_by ||
                 $moderatorIds->contains($recipient->id)
@@ -177,7 +166,6 @@ class ModerationNotification extends Notification
                 continue;
             }
 
-            // Do not notify blocked users
             if ($recipient->isBlocked()) {
                 continue;
             }

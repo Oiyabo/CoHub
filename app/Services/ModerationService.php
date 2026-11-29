@@ -183,10 +183,6 @@ class ModerationService
         return ['state' => 'published', 'label' => 'Publik'];
     }
 
-    /**
-     * Execute approve/hide/delete/dismiss on a Post or Comment and synchronize
-     * related reports, moderation logs, and author/reporter notifications.
-     */
     public static function applyAction(
         Post|Comment $target,
         string $action,
@@ -357,10 +353,6 @@ class ModerationService
         ];
     }
 
-    /**
-     * Cleanly synchronize moderation logs, active reports, and author notification
-     * when a moderator or admin deletes someone else's post/comment directly.
-     */
     public static function recordExternalDeletion(Post|Comment $target, User $actor): void
     {
         if ($target->user_id === $actor->id) {

@@ -47,15 +47,20 @@ class PostController extends Controller
         }
 
         $hasHiddenCol = SafeSchema::hasColumn('comments', 'is_hidden');
+        $hasPostImages = SafeSchema::hasTable('post_images');
 
-        $post->load([
+        $relations = [
             'user.moderatedCommunities',
             'community',
-            'images',
             'votes',
             'comments.user',
             'comments.votes',
-        ])->loadCount([
+        ];
+        if ($hasPostImages) {
+            $relations[] = 'images';
+        }
+
+        $post->load($relations)->loadCount([
             'comments' => fn ($q) => $q->whereNull('deleted_at')->when($hasHiddenCol, fn ($c) => $c->where('is_hidden', false)),
             'votes as upvotes_count' => fn ($q) => $q->where('vote_type', 'upvote'),
             'votes as downvotes_count' => fn ($q) => $q->where('vote_type', 'downvote'),
@@ -104,9 +109,14 @@ class PostController extends Controller
 
     public function drafts()
     {
+        $relations = ['community'];
+        if (SafeSchema::hasTable('post_images')) {
+            $relations[] = 'images';
+        }
+
         $posts = Post::where('user_id', auth()->id())
             ->where('status', 'draft')
-            ->with(['community', 'images'])
+            ->with($relations)
             ->latest('updated_at')
             ->get();
 
@@ -132,7 +142,12 @@ class PostController extends Controller
     {
         Gate::authorize('update', $post);
 
-        $post->load(['community', 'images']);
+        $relations = ['community'];
+        if (SafeSchema::hasTable('post_images')) {
+            $relations[] = 'images';
+        }
+
+        $post->load($relations);
 
         return view('posts.edit', compact('post'));
     }
@@ -163,37 +178,33 @@ class PostController extends Controller
             $data['action']
         );
 
-        // Cari gambar tambahan yang dipilih untuk dihapus.
+        $hasPostImages = SafeSchema::hasTable('post_images');
         $imagesToRemove = collect();
 
-        if (!empty($removeImageIds)) {
+        if ($hasPostImages && !empty($removeImageIds)) {
             $imagesToRemove = $post->images()
                 ->whereIn('id', $removeImageIds)
                 ->get();
         }
 
-        // Hitung gambar yang masih tersisa setelah penghapusan.
-        $remainingImages = $post->images()->count()
+        $remainingImages = ($hasPostImages ? $post->images()->count() : 0)
             - $imagesToRemove->count();
 
         if ($post->image_path && !$removeLegacyImage) {
             $remainingImages++;
         }
 
-        // Maksimal 5 gambar dalam satu postingan.
         if ($remainingImages + count($newImages) > 5) {
             throw ValidationException::withMessages([
                 'images' => 'Maksimal 5 gambar dalam satu postingan. Hapus gambar lama terlebih dahulu.',
             ]);
         }
 
-        // Hapus gambar tambahan yang dipilih.
         foreach ($imagesToRemove as $image) {
             ImageService::delete($image->image_path);
             $image->delete();
         }
 
-        // Hapus gambar lama jika pengguna memilihnya.
         if ($removeLegacyImage) {
             $legacyDisk = filled(config('filesystems.disks.s3.bucket'))
                 ? 's3'
@@ -206,7 +217,6 @@ class PostController extends Controller
 
         $post->update($data);
 
-        // Simpan gambar baru.
         $this->storeImages($post, $newImages);
 
         if ($post->status === 'draft') {
@@ -239,11 +249,12 @@ class PostController extends Controller
             ->with('status', 'Postingan berhasil dihapus.');
     }
 
-    /**
-     * Menyimpan beberapa gambar dan menghubungkannya dengan post.
-     */
     private function storeImages(Post $post, array $images): void
     {
+        if (empty($images) || ! SafeSchema::hasTable('post_images')) {
+            return;
+        }
+
         foreach ($images as $image) {
             $path = ImageService::compressAndStore(
                 $image,

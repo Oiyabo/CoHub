@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Post;
 use App\Support\PostFeed;
+use App\Support\SafeSchema;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -13,10 +14,15 @@ class SavedPostController extends Controller
 {
     public function index(Request $request): View
     {
+        $relations = ['user', 'community', 'votes'];
+        if (SafeSchema::hasTable('post_images')) {
+            $relations[] = 'images';
+        }
+
         $postsQuery = $request->user()
             ->savedPosts()
             ->where('status', 'published')
-            ->with(['user', 'community', 'votes'])
+            ->with($relations)
             ->withCount('comments')
             ->orderBy('saved_posts.created_at', 'desc');
 

@@ -139,11 +139,16 @@ class CommunityController extends Controller
 
         $hasCommentHidden = SafeSchema::hasColumn('comments', 'is_hidden');
 
+        $postRelations = ['user', 'comments.user', 'comments.votes', 'votes'];
+        if (SafeSchema::hasTable('post_images')) {
+            $postRelations[] = 'images';
+        }
+
         $posts = $canViewContent
             ? $community->posts()
                 ->where('status', 'published')
                 ->when(SafeSchema::hasColumn('users', 'posts_hidden'), fn ($q) => $q->whereHas('user', fn ($u) => $u->where('posts_hidden', false)))
-                ->with(['user', 'images', 'comments.user', 'comments.votes', 'votes'])
+                ->with($postRelations)
                 ->withCount([
                     'comments' => fn ($q) => $q->whereNull('deleted_at')->when($hasCommentHidden, fn ($c) => $c->where('is_hidden', false)),
                 ])

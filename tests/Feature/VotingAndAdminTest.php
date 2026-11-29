@@ -628,10 +628,10 @@ class VotingAndAdminTest extends TestCase
     public function test_app_and_admin_pages_do_not_crash_when_new_admin_schema_is_missing(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $member = User::factory()->create(['role' => 'user']);
+        $member = User::factory()->create(['role' => 'user', 'username' => 'memberaman']);
         $community = $this->createCommunity($member, 'komunitas-aman');
 
-        Post::create([
+        $safePost = Post::create([
             'user_id' => $member->id,
             'community_id' => $community->id,
             'title' => 'Postingan Aman',
@@ -639,6 +639,7 @@ class VotingAndAdminTest extends TestCase
             'status' => 'published',
         ]);
 
+        Schema::dropIfExists('post_images');
         Schema::dropIfExists('moderation_logs');
         Schema::dropIfExists('reports');
         Schema::table('communities', function (Blueprint $table) {
@@ -651,6 +652,12 @@ class VotingAndAdminTest extends TestCase
 
         $this->actingAs($member)->get('/')->assertOk();
         $this->actingAs($member)->get(route('dashboard'))->assertOk();
+        $this->actingAs($member)->get(route('posts.show', $safePost))->assertOk();
+        $this->actingAs($member)->get(route('posts.edit', $safePost))->assertOk();
+        $this->actingAs($member)->get(route('posts.drafts'))->assertOk();
+        $this->actingAs($member)->get(route('saved.index'))->assertOk();
+        $this->actingAs($member)->get(route('notifications.index'))->assertOk();
+        $this->actingAs($member)->get(route('profile.show', $member->username))->assertOk();
         $this->actingAs($member)->get(route('search.index', ['q' => 'Aman']))->assertOk();
         $this->actingAs($member)->get(route('communities.index'))->assertOk();
         $this->actingAs($member)->get(route('communities.show', $community->name))->assertOk();

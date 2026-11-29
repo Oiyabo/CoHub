@@ -8,33 +8,19 @@ use Illuminate\Support\Str;
 
 class CreateAdminCommand extends Command
 {
-    /**
-     * The name and signature of the console command.
-     *
-     * @var string
-     */
     protected $signature = 'make:admin 
                             {--name= : Nama lengkap admin}
                             {--email= : Alamat email admin}
                             {--password= : Password untuk akun admin}';
 
-    /**
-     * The console command description.
-     *
-     * @var string
-     */
     protected $description = 'Menambahkan atau mempromosikan akun admin langsung ke database';
 
-    /**
-     * Execute the console command.
-     */
     public function handle()
     {
         $this->info('======================================');
         $this->info('  Injeksi / Tambah Akun Admin CoHub   ');
         $this->info('======================================');
 
-        // 1. Ambil atau minta input Email
         $email = $this->option('email');
         while (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -43,13 +29,11 @@ class CreateAdminCommand extends Command
             $email = $this->ask('Masukkan Email Admin');
         }
 
-        // 2. Cek apakah user dengan email tersebut sudah ada di database
         $existingUser = User::where('email', $email)->first();
 
         if ($existingUser) {
             $this->warn("User dengan email [{$email}] sudah terdaftar di database.");
 
-            // Jika akun sudah berstatus admin
             if ($existingUser->isAdmin()) {
                 $this->line("Status user: Sudah berstatus ADMIN.");
                 $newPassword = $this->option('password');
@@ -73,7 +57,6 @@ class CreateAdminCommand extends Command
                 return Command::SUCCESS;
             }
 
-            // Jika user ada tapi role-nya bukan admin
             if ($existingUser->isBlocked()) {
                 $this->error("Akun [{$email}] sedang diblokir dan tidak dapat dipromosikan menjadi Admin.");
                 return Command::FAILURE;
@@ -113,13 +96,11 @@ class CreateAdminCommand extends Command
             return Command::INVALID;
         }
 
-        // 3. Jika user belum ada, ambil/minta input Nama dan Password
         $name = $this->option('name');
         if (empty($name)) {
             $name = $this->ask('Masukkan Nama Admin', 'Administrator');
         }
 
-        // 4. Ambil/minta input Password
         $password = $this->option('password');
         if (empty($password)) {
             $password = $this->promptPassword(true);
@@ -141,7 +122,6 @@ class CreateAdminCommand extends Command
             $counter++;
         }
 
-        // 5. Simpan user admin baru ke database
         $user = new User([
             'name' => $name,
             'username' => $username,
@@ -159,9 +139,6 @@ class CreateAdminCommand extends Command
         return Command::SUCCESS;
     }
 
-    /**
-     * Helper untuk meminta input password (dengan konfirmasi jika interactive)
-     */
     protected function promptPassword(bool $confirm = false): string
     {
         while (true) {
@@ -184,9 +161,6 @@ class CreateAdminCommand extends Command
         }
     }
 
-    /**
-     * Tampilkan detail user dalam bentuk tabel di terminal
-     */
     protected function showUserTable(User $user): void
     {
         $this->table(

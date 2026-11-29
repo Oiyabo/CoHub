@@ -59,10 +59,15 @@ class ProfileController extends Controller
 
         // Tab Postingan
         if ($tab === 'posts') {
+            $postRelations = ['user', 'community', 'votes'];
+            if (SafeSchema::hasTable('post_images')) {
+                $postRelations[] = 'images';
+            }
+
             $posts = $user->posts()
                 ->where('status', 'published')
                 ->tap(fn ($q) => PostFeed::applyCommunityVisibility($q, $viewer))
-                ->with(['user', 'community', 'images', 'votes'])
+                ->with($postRelations)
                 ->withCount(['comments' => fn ($q) => $q->whereNull('deleted_at')->when($hasHiddenComments, fn ($c) => $c->where('is_hidden', false))])
                 ->latest()
                 ->paginate(6, ['*'], 'posts_page')

@@ -631,14 +631,11 @@ class NotificationTest extends TestCase
             extra: ['old_role' => 'user', 'new_role' => 'admin']
         );
 
-        // otherAdmin menerima notifikasi
         $this->assertCount(1, $otherAdmin->fresh()->notifications);
         $this->assertSame('update_role', $otherAdmin->fresh()->notifications->first()->data['action_type']);
 
-        // targetUser (yang baru jadi admin) TIDAK boleh menerima notifikasi atas perubahan role dirinya sendiri
         $this->assertCount(0, $targetUser->fresh()->notifications);
 
-        // actorAdmin tidak menerima notifikasi
         $this->assertCount(0, $actorAdmin->fresh()->notifications);
     }
 

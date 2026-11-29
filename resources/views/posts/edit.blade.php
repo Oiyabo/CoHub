@@ -57,9 +57,13 @@
                             </div>
                         @endif
 
-                        @foreach ($post->images as $image)
+                        @php
+                            $existingImages = \App\Support\SafeSchema::hasTable('post_images') ? $post->images : collect();
+                        @endphp
+
+                        @foreach ($existingImages as $image)
                             <div class="w-28">
-                                <img src="{{ \Illuminate\Support\Facades\Storage::disk('s3')->url($image->image_path) }}"
+                                <img src="{{ $image->image_url }}"
                                      alt="Gambar postingan"
                                      class="w-28 h-28 rounded-xl border border-slate-200 object-cover">
 
@@ -74,7 +78,7 @@
                         @endforeach
                     </div>
 
-                    @if (!$post->image_url && $post->images->isEmpty())
+                    @if (!$post->image_url && $existingImages->isEmpty())
                         <p class="text-[11px] text-slate-400">Belum ada gambar.</p>
                     @endif
 

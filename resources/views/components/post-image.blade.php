@@ -1,9 +1,10 @@
 @props(['post'])
 
 @php
-    $postImages = $post->images ?? collect();
+    $postImages = \App\Support\SafeSchema::hasTable('post_images')
+        ? ($post->images ?? collect())
+        : collect();
 
-    // Tetap tampilkan gambar lama jika masih menggunakan image_path.
     $legacyImageUrl = $post->image_url;
 
     $hasMultipleImages = $postImages->count() + ($legacyImageUrl ? 1 : 0) > 1;
@@ -23,7 +24,7 @@
 
         @foreach ($postImages as $image)
             <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                <img src="{{ \Illuminate\Support\Facades\Storage::disk('s3')->url($image->image_path) }}"
+                <img src="{{ $image->image_url }}"
                      alt="Gambar postingan: {{ $post->title }}"
                      loading="lazy"
                      class="w-full {{ $hasMultipleImages ? 'h-48' : 'max-h-96' }} object-cover">

@@ -23,8 +23,9 @@ class ImageService
         string $folder,
         int $maxWidth = 1280,
         int $quality = 80,
-        string $disk = 's3'
+        ?string $disk = null
     ): string {
+        $disk = $disk ?? (filled(config('filesystems.disks.s3.bucket')) ? 's3' : 'public');
         $realPath = $file->getRealPath();
 
         // Coba baca file gambar menggunakan GD
@@ -109,15 +110,9 @@ class ImageService
         return $relativePath;
     }
 
-    /**
-     * Hapus gambar dari storage jika file ada.
-     *
-     * @param string|null $path
-     * @param string $disk
-     * @return void
-     */
-    public static function delete(?string $path, string $disk = 's3'): void
+    public static function delete(?string $path, ?string $disk = null): void
     {
+        $disk = $disk ?? (filled(config('filesystems.disks.s3.bucket')) ? 's3' : 'public');
         if ($path && Storage::disk($disk)->exists($path)) {
             Storage::disk($disk)->delete($path);
         }
