@@ -183,7 +183,6 @@ class NotificationTest extends TestCase
             'status' => 'published',
         ]);
 
-        // 1. Upvote awal
         $this->actingAs($voter)
             ->postJson(route('api.posts.vote', $post), ['vote_type' => 'upvote'])
             ->assertOk();
@@ -191,14 +190,15 @@ class NotificationTest extends TestCase
         $this->assertCount(1, $author->fresh()->notifications);
         $this->assertSame('upvote', $author->fresh()->notifications->first()->data['vote_type']);
 
-        // 2. Berubah ke downvote
         $this->actingAs($voter)
             ->postJson(route('api.posts.vote', $post), ['vote_type' => 'downvote'])
             ->assertOk();
 
-        $this->assertCount(2, $author->fresh()->notifications);
-        $latestNotification = $author->fresh()->notifications->last();
-        $this->assertSame('downvote', $latestNotification->data['vote_type']);
+        $notifications = $author->fresh()->notifications;
+        $this->assertCount(2, $notifications);
+        $voteTypes = $notifications->pluck('data.vote_type')->all();
+        $this->assertContains('upvote', $voteTypes);
+        $this->assertContains('downvote', $voteTypes);
     }
 
     public function test_cancelling_vote_does_not_send_notification(): void

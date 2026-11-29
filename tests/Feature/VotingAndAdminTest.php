@@ -245,6 +245,12 @@ class VotingAndAdminTest extends TestCase
         $this->assertNotEmpty($cliAdmin->username);
 
         $this->artisan('make:admin', [
+            '--email' => $user->email,
+        ])->assertExitCode(1);
+
+        $this->assertSame('user', $user->fresh()->role);
+
+        $this->artisan('make:admin', [
             '--email' => $blockedUser->email,
         ])->assertExitCode(1);
 

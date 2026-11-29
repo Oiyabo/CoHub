@@ -57,43 +57,8 @@ class CreateAdminCommand extends Command
                 return Command::SUCCESS;
             }
 
-            if ($existingUser->isBlocked()) {
-                $this->error("Akun [{$email}] sedang diblokir dan tidak dapat dipromosikan menjadi Admin.");
-                return Command::FAILURE;
-            }
-
-            $shouldPromote = $this->input->isInteractive() 
-                ? $this->confirm("Role user saat ini adalah [{$existingUser->role}]. Jadikan akun ini sebagai ADMIN?", true) 
-                : true;
-
-            if ($shouldPromote) {
-                $existingUser->role = 'admin';
-
-                $newPassword = $this->option('password');
-                if (!empty($newPassword)) {
-                    if (strlen($newPassword) < 8) {
-                        $this->error('Password minimal harus 8 karakter!');
-                        return Command::FAILURE;
-                    }
-                    $existingUser->password = $newPassword;
-                } elseif ($this->input->isInteractive() && $this->confirm('Apakah Anda juga ingin memperbarui password?', false)) {
-                    $password = $this->promptPassword();
-                    $existingUser->password = $password;
-                }
-
-                if (!$existingUser->email_verified_at) {
-                    $existingUser->email_verified_at = now();
-                }
-
-                $existingUser->save();
-
-                $this->info("Berhasil! User [{$existingUser->email}] sekarang telah memiliki hak akses ADMIN.");
-                $this->showUserTable($existingUser);
-                return Command::SUCCESS;
-            }
-
-            $this->warn('Operasi dibatalkan.');
-            return Command::INVALID;
+            $this->error("Email [{$email}] sudah terdaftar sebagai akun pengguna biasa dan tidak dapat dipromosikan menjadi Admin. Gunakan email baru untuk membuat akun Admin khusus.");
+            return Command::FAILURE;
         }
 
         $name = $this->option('name');
