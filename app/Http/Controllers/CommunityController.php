@@ -40,6 +40,37 @@ class CommunityController extends Controller
         $category = null;
     }
 
+
+    $trendingCommunities = Community::query()
+        ->whereRaw('communities.is_private IS FALSE')
+        ->whereRaw('communities.is_closed IS FALSE')
+        ->withCount([
+            'posts as posts_count' => function ($query) {
+                $query->where('posts.status', 'published');
+            },
+        ])
+        ->selectSub(
+            DB::table('posts')
+                ->join('votes', 'votes.post_id', '=', 'posts.id')
+                ->whereColumn('posts.community_id', 'communities.id')
+                ->where('posts.status', 'published')
+                ->selectRaw('COUNT(votes.id)'),
+            'votes_count'
+        )
+        ->orderByRaw(
+            '(SELECT COUNT(*) FROM posts
+                WHERE posts.community_id = communities.id
+                AND posts.status = ?) +
+            (SELECT COUNT(*) FROM posts
+                INNER JOIN votes ON votes.post_id = posts.id
+                WHERE posts.community_id = communities.id
+                AND posts.status = ?) DESC',
+            ['published', 'published']
+        )
+        ->limit(3)
+        ->get();
+
+
     $communities = Community::with('creator')
         ->visibleTo(Auth::user())
         ->withCount(['posts', 'moderators'])
@@ -61,7 +92,7 @@ class CommunityController extends Controller
         ->paginate(9)
         ->withQueryString();
 
-    return view('communities.index', compact('communities', 'search', 'category'));
+    return view('communities.index', compact('communities', 'search', 'category', 'trendingCommunities'));
 }
     public function create(): View
     {
