@@ -159,7 +159,7 @@ document.addEventListener("submit", async function (event) {
                     const newCount = currentCount + 1;
 
                     countElement.dataset.count = newCount;
-                    countElement.textContent = `💬 ${newCount} Komentar`;
+                    countElement.textContent = `${newCount} Komentar`;
                 }
             }
 
