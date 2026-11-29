@@ -640,4 +640,293 @@ class ModerationTest extends TestCase
             ->get(route('communities.moderation.index', ['community' => $communityA->name, 'tab' => 'logs']))
             ->assertOk();
     }
+
+    public function test_moderation_actions_notify_content_author_and_reporters_with_privacy_isolation(): void
+    {
+        $creator = User::factory()->create();
+        $moderator = User::factory()->create(['name' => 'Mod Notif']);
+        $author = User::factory()->create(['name' => 'Penulis Konten']);
+        $reporter = User::factory()->create(['name' => 'Pelapor Konten']);
+        $bystander = User::factory()->create(['name' => 'Pengguna Lain']);
+
+        $community = $this->createCommunityWithModerator($creator, $moderator, 'komunitas-notif-mod');
+        $community->members()->attach($author->id, ['role' => 'member']);
+
+        $post = Post::create([
+            'user_id' => $author->id,
+            'community_id' => $community->id,
+            'title' => 'Postingan Terkena Sanksi',
+            'content' => 'Konten melanggar aturan.',
+            'status' => 'published',
+        ]);
+
+        $report = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'post',
+            'reportable_id' => $post->id,
+            'reason' => 'Promosi terselubung',
+            'status' => 'new',
+        ]);
+
+        $author->notifications()->create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'type' => \App\Notifications\ModerationNotification::class,
+            'data' => [
+                'category' => 'moderation',
+                'action_type' => 'block_user',
+                'actor_name' => 'Admin',
+                'message' => 'Log internal rahasia',
+                'url' => route('admin.users.index'),
+            ],
+            'read_at' => null,
+        ]);
+
+        $this->actingAs($moderator)
+            ->postJson(route('communities.moderation.action', ['community' => $community->name, 'report' => $report->id]), [
+                'action' => 'hide',
+                'note' => 'Tautan promosi dilarang',
+            ])
+            ->assertOk();
+
+        $this->actingAs($author)
+            ->get(route('notifications.index', ['filter' => 'moderation']))
+            ->assertOk()
+            ->assertSee('Tautan promosi dilarang')
+            ->assertSee('Postingan Terkena Sanksi')
+            ->assertDontSee('Log internal rahasia');
+
+        $this->actingAs($reporter)
+            ->get(route('notifications.index', ['filter' => 'moderation']))
+            ->assertOk()
+            ->assertSee('telah menindaklanjuti');
+
+        $this->assertCount(0, $bystander->fresh()->notifications);
+        $this->actingAs($bystander)
+            ->get(route('notifications.index', ['filter' => 'moderation']))
+            ->assertOk()
+            ->assertDontSee('Tautan promosi dilarang');
+
+        $this->actingAs($moderator)
+            ->postJson(route('communities.moderation.action', ['community' => $community->name, 'report' => $report->id]), [
+                'action' => 'approve',
+            ])
+            ->assertOk();
+
+        $this->assertContains(
+            'content_approved',
+            $author->fresh()->notifications->pluck('data.action_type')->all()
+        );
+    }
+
+    public function test_authorized_moderators_can_toggle_hide_content_directly_and_close_active_reports(): void
+    {
+        $creator = User::factory()->create();
+        $moderatorA = User::factory()->create(['name' => 'Mod Alpha']);
+        $moderatorB = User::factory()->create(['name' => 'Mod Beta']);
+        $member = User::factory()->create();
+        $author = User::factory()->create();
+        $reporter = User::factory()->create();
+
+        $communityA = $this->createCommunityWithModerator($creator, $moderatorA, 'komunitas-direct-a');
+        $communityA->members()->attach($member->id, ['role' => 'member']);
+        $this->createCommunityWithModerator(User::factory()->create(), $moderatorB, 'komunitas-direct-b');
+
+        $post = Post::create([
+            'user_id' => $author->id,
+            'community_id' => $communityA->id,
+            'title' => 'Postingan Moderasi Langsung',
+            'content' => 'Isi postingan.',
+            'status' => 'published',
+        ]);
+
+        $comment = Comment::create([
+            'user_id' => $author->id,
+            'post_id' => $post->id,
+            'content' => 'Komentar moderasi langsung',
+        ]);
+
+        $postReport = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'post',
+            'reportable_id' => $post->id,
+            'reason' => 'Off topic',
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($member)->postJson(route('posts.toggle-hide', $post))->assertForbidden();
+        $this->actingAs($moderatorB)->postJson(route('posts.toggle-hide', $post))->assertForbidden();
+        $this->actingAs($moderatorB)->postJson(route('comments.toggle-hide', $comment))->assertForbidden();
+
+        $this->actingAs($moderatorA)
+            ->postJson(route('posts.toggle-hide', $post))
+            ->assertOk()
+            ->assertJson(['success' => true, 'target_state' => 'hidden', 'updated_count' => 1]);
+
+        $this->assertSame('hidden', $post->fresh()->status);
+        $this->assertSame('resolved', $postReport->fresh()->status);
+        $this->assertDatabaseHas('moderation_logs', [
+            'community_id' => $communityA->id,
+            'target_type' => 'post',
+            'target_id' => $post->id,
+            'action' => 'hide',
+        ]);
+
+        auth()->logout();
+        $this->getJson(route('comments.index', $post))->assertNotFound();
+        $this->actingAs($member)->getJson(route('comments.index', $post))->assertNotFound();
+        $this->actingAs($moderatorA)->getJson(route('comments.index', $post))->assertOk();
+
+        $this->actingAs($moderatorA)
+            ->postJson(route('posts.toggle-hide', $post))
+            ->assertOk()
+            ->assertJson(['success' => true, 'target_state' => 'published']);
+
+        $this->assertSame('published', $post->fresh()->status);
+
+        $this->actingAs($moderatorA)
+            ->postJson(route('comments.toggle-hide', $comment))
+            ->assertOk()
+            ->assertJson(['success' => true, 'target_state' => 'hidden']);
+
+        $this->actingAs($member)
+            ->get(route('posts.show', $post))
+            ->assertOk()
+            ->assertSee('[komentar disembunyikan oleh moderator]')
+            ->assertDontSee('Komentar moderasi langsung')
+            ->assertDontSee(route('comments.toggle-hide', $comment));
+
+        $this->actingAs($moderatorA)
+            ->get(route('posts.show', $post))
+            ->assertOk()
+            ->assertSee('Tampilkan');
+
+        $commentReport = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'comment',
+            'reportable_id' => $comment->id,
+            'reason' => 'Spam komentar',
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($moderatorA)
+            ->deleteJson(route('comments.destroy', $comment))
+            ->assertOk();
+
+        $this->assertSame('resolved', $commentReport->fresh()->status);
+        $this->assertDatabaseHas('moderation_logs', [
+            'community_id' => $communityA->id,
+            'target_type' => 'comment',
+            'target_id' => $comment->id,
+            'action' => 'delete',
+        ]);
+
+        $orphanReport = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'comment',
+            'reportable_id' => $comment->id,
+            'reason' => 'Laporan susulan',
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($moderatorA)
+            ->get(route('communities.moderation.index', $communityA->name))
+            ->assertOk()
+            ->assertSee('Tutup Laporan');
+
+        $this->actingAs($moderatorA)
+            ->postJson(route('communities.moderation.action', ['community' => $communityA->name, 'report' => $orphanReport->id]), [
+                'action' => 'dismiss',
+            ])
+            ->assertOk()
+            ->assertJson(['success' => true, 'report_status' => 'dismissed']);
+    }
+
+    public function test_admin_can_hide_and_restore_reported_content_directly_from_admin_reports(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $creator = User::factory()->create();
+        $author = User::factory()->create();
+        $reporter = User::factory()->create();
+        $community = $this->createCommunityWithModerator($creator, null, 'komunitas-admin-mod');
+
+        $communityPost = Post::create([
+            'user_id' => $author->id,
+            'community_id' => $community->id,
+            'title' => 'Postingan Komunitas Via Admin',
+            'content' => 'Konten komunitas.',
+            'status' => 'published',
+        ]);
+
+        $generalPost = Post::create([
+            'user_id' => $author->id,
+            'community_id' => null,
+            'title' => 'Postingan Umum Via Admin',
+            'content' => 'Konten umum.',
+            'status' => 'published',
+        ]);
+
+        $commReport = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'post',
+            'reportable_id' => $communityPost->id,
+            'reason' => 'Konten bermasalah',
+            'status' => 'new',
+        ]);
+
+        $generalReport = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'post',
+            'reportable_id' => $generalPost->id,
+            'reason' => 'Spam umum',
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($creator)
+            ->postJson(route('admin.reports.review', $commReport), ['content_action' => 'hide'])
+            ->assertForbidden();
+
+        $adminReportsResponse = $this->actingAs($admin)
+            ->get(route('admin.reports.index'))
+            ->assertOk()
+            ->assertSee('Tindakan Konten Langsung');
+
+        $this->assertStringContainsString(
+            route('communities.moderation.index', $community->name),
+            str_replace('\\/', '/', $adminReportsResponse->getContent())
+        );
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.reports.review', $commReport), [
+                'content_action' => 'hide',
+                'note' => 'Ditindak Admin Panel',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'status' => 'resolved',
+                'target_state' => 'hidden',
+            ]);
+
+        $this->assertSame('hidden', $communityPost->fresh()->status);
+        $this->assertDatabaseHas('moderation_logs', [
+            'community_id' => $community->id,
+            'moderator_id' => $admin->id,
+            'action' => 'hide',
+            'note' => 'Ditindak Admin Panel',
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.reports.review', $commReport), ['content_action' => 'approve'])
+            ->assertOk()
+            ->assertJson(['success' => true, 'target_state' => 'published']);
+
+        $this->assertSame('published', $communityPost->fresh()->status);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.reports.review', $generalReport), ['content_action' => 'hide'])
+            ->assertOk()
+            ->assertJson(['success' => true, 'target_state' => 'hidden']);
+
+        $this->assertSame('hidden', $generalPost->fresh()->status);
+    }
 }

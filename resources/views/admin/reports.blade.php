@@ -204,6 +204,14 @@
                         'dismissed' => 'bg-slate-100 text-slate-600',
                         default => 'bg-slate-100 text-slate-600',
                     };
+
+                    $targetState = $report->target_state ?? 'active';
+                    $targetStateLabel = $report->target_state_label ?? 'Aktif';
+                    $targetStateClasses = match ($targetState) {
+                        'hidden', 'blocked', 'closed' => 'bg-amber-50 text-amber-700',
+                        'deleted' => 'bg-slate-100 text-slate-500',
+                        default => 'bg-emerald-50 text-emerald-700',
+                    };
                 @endphp
 
                 <div class="px-5 py-4 flex items-center justify-between gap-4 hover:bg-slate-50/50 transition-colors" id="report-row-{{ $report->id }}">
@@ -214,6 +222,9 @@
                             </span>
                             <span id="report-status-{{ $report->id }}" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold {{ $statusClasses }}">
                                 {{ $effectiveStatusLabel }}
+                            </span>
+                            <span id="report-target-state-{{ $report->id }}" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold {{ $targetStateClasses }}">
+                                {{ $targetStateLabel }}
                             </span>
                             @if($reportCount > 1)
                                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700">
@@ -250,6 +261,10 @@
                                     reporter: @js($report->reporter_display ?? ($report->reporter?->name ?? 'Sistem')),
                                     reportedAt: @js(($report->reported_at_formatted ?? '-') . ' (' . ($report->reported_at_human ?? '-') . ')'),
                                     targetUrl: @js($report->target_url ?? ''),
+                                    moderationUrl: @js($report->moderation_url ?? ''),
+                                    targetState: @js($targetState),
+                                    targetStateLabel: @js($targetStateLabel),
+                                    canModerateContent: {{ ($report->can_moderate_content ?? false) ? 'true' : 'false' }},
                                     reportCount: {{ $reportCount }},
                                     items: @js($groupItems)
                                 })"
@@ -292,16 +307,27 @@
                 <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600" x-text="selectedReport.typeLabel"></span>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                              :class="targetStateBadgeClass(selectedReport.targetState)"
+                              x-text="selectedReport.targetStateLabel"></span>
                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700"
                               x-show="(selectedReport.reportCount || 1) > 1"
                               x-text="(selectedReport.reportCount || 1) + ' laporan terkelompok'"></span>
                     </div>
-                    <template x-if="selectedReport.targetUrl">
-                        <a :href="selectedReport.targetUrl" target="_blank"
-                           class="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline">
-                            Buka target →
-                        </a>
-                    </template>
+                    <div class="flex items-center gap-3 flex-wrap">
+                        <template x-if="selectedReport.moderationUrl">
+                            <a :href="selectedReport.moderationUrl"
+                               class="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 hover:underline">
+                                Ruang Moderasi →
+                            </a>
+                        </template>
+                        <template x-if="selectedReport.targetUrl">
+                            <a :href="selectedReport.targetUrl" target="_blank"
+                               class="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline">
+                                Buka target →
+                            </a>
+                        </template>
+                    </div>
                 </div>
 
                 <h3 class="text-base font-extrabold text-slate-900 break-words" x-text="selectedReport.title"></h3>
@@ -323,6 +349,31 @@
                         </div>
                     </template>
                 </div>
+
+                <template x-if="selectedReport.canModerateContent">
+                    <div class="mt-4 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2.5">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Tindakan Konten Langsung</p>
+                        <input type="text"
+                               x-model="moderationNote"
+                               maxlength="255"
+                               placeholder="Catatan moderasi opsional (terkirim ke log & penulis)..."
+                               class="w-full rounded-xl border-slate-200 text-xs text-slate-800 focus:border-blue-400 focus:ring-blue-400">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <button type="button"
+                                    x-show="selectedReport.targetState !== 'hidden'"
+                                    @click="submitContentAction('hide')"
+                                    class="px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 rounded-xl transition-colors cursor-pointer">
+                                Sembunyikan Konten
+                            </button>
+                            <button type="button"
+                                    x-show="selectedReport.targetState === 'hidden'"
+                                    @click="submitContentAction('approve')"
+                                    class="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 rounded-xl transition-colors cursor-pointer">
+                                Tampilkan Konten Kembali
+                            </button>
+                        </div>
+                    </div>
+                </template>
 
                 <div class="flex items-center justify-end gap-2 mt-6 flex-wrap">
                     <button type="button"
@@ -402,6 +453,7 @@
                 reviewModalOpen: false,
                 deleteModalOpen: false,
                 selectedReport: {},
+                moderationNote: '',
                 deleteTarget: {},
                 deleteAlsoTarget: false,
                 deleteAlsoGroup: true,
@@ -419,8 +471,19 @@
                     return map[status] || 'bg-slate-100 text-slate-600';
                 },
 
+                targetStateBadgeClass(state) {
+                    const map = {
+                        hidden: 'bg-amber-50 text-amber-700',
+                        blocked: 'bg-amber-50 text-amber-700',
+                        closed: 'bg-amber-50 text-amber-700',
+                        deleted: 'bg-slate-100 text-slate-500',
+                    };
+                    return map[state] || 'bg-emerald-50 text-emerald-700';
+                },
+
                 openReview(report) {
                     this.selectedReport = report;
+                    this.moderationNote = '';
                     this.reviewModalOpen = true;
                 },
 
@@ -429,6 +492,43 @@
                     this.deleteAlsoTarget = false;
                     this.deleteAlsoGroup = (target.reportCount || 1) > 1;
                     this.deleteModalOpen = true;
+                },
+
+                async submitContentAction(contentAction) {
+                    const id = this.selectedReport.id;
+                    const note = this.moderationNote ? this.moderationNote.trim() : null;
+                    this.reviewModalOpen = false;
+
+                    try {
+                        const res = await fetch(`/admin/reports/${id}/review`, {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                                'Accept': 'application/json',
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify({ content_action: contentAction, note }),
+                        });
+                        const data = await res.json();
+
+                        if (res.ok && data.success) {
+                            const badge = document.getElementById(`report-status-${id}`);
+                            if (badge) {
+                                badge.innerText = data.status_label;
+                                badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' + this.badgeClassFor(data.status);
+                            }
+                            const stateBadge = document.getElementById(`report-target-state-${id}`);
+                            if (stateBadge && data.target_state_label) {
+                                stateBadge.innerText = data.target_state_label;
+                                stateBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' + this.targetStateBadgeClass(data.target_state);
+                            }
+                            this.showFlash(data.message, 'success');
+                        } else {
+                            this.showFlash(data.message || 'Gagal menjalankan tindakan moderasi.', 'error');
+                        }
+                    } catch (err) {
+                        this.showFlash('Terjadi kesalahan jaringan.', 'error');
+                    }
                 },
 
                 async submitReview(status) {

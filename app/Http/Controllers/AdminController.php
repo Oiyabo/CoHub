@@ -8,6 +8,7 @@ use App\Models\Post;
 use App\Models\Report;
 use App\Models\User;
 use App\Notifications\ModerationNotification;
+use App\Services\ModerationService;
 use App\Support\SafeSchema;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -513,6 +514,10 @@ class AdminController extends Controller
             $representative->display_title = $targetMeta['display_title'];
             $representative->display_meta = $targetMeta['display_meta'];
             $representative->target_url = $targetMeta['target_url'];
+            $representative->moderation_url = $targetMeta['moderation_url'];
+            $representative->target_state = $targetMeta['target_state'];
+            $representative->target_state_label = $targetMeta['target_state_label'];
+            $representative->can_moderate_content = $targetMeta['can_moderate_content'];
             $representative->can_delete_target = $targetMeta['can_delete_target'];
             $representative->reporter_display = $firstItem['reporter'];
             $representative->reported_at_human = $firstItem['reported_at_human'];
@@ -604,6 +609,10 @@ class AdminController extends Controller
         $title = 'Konten tidak tersedia';
         $meta = 'Target sudah tidak tersedia';
         $targetUrl = null;
+        $moderationUrl = null;
+        $targetState = 'deleted';
+        $targetStateLabel = 'Terhapus';
+        $canModerateContent = false;
         $canDeleteTarget = $target !== null;
 
         if ($report->reportable_type === 'community' && $target) {
@@ -611,12 +620,22 @@ class AdminController extends Controller
             $creator = $target->creator?->name ?? 'Administrator';
             $meta = 'dibuat oleh ' . $creator;
             $targetUrl = route('communities.show', $target->name);
+            $isClosed = $target->isClosed();
+            $targetState = $isClosed ? 'closed' : 'active';
+            $targetStateLabel = $isClosed ? 'Ditutup' : 'Aktif';
         } elseif ($report->reportable_type === 'post' && $target) {
             $title = '"' . $target->title . '"';
             $comm = $target->community ? 'c/' . $target->community->name : 'Postingan umum';
             $authorName = $target->user?->name ?? 'Pengguna';
             $meta = $comm . ' · oleh ' . $authorName;
             $targetUrl = route('posts.show', $target);
+            if ($target->community) {
+                $moderationUrl = route('communities.moderation.index', $target->community->name);
+            }
+            $state = ModerationService::resolveTargetState($target);
+            $targetState = $state['state'];
+            $targetStateLabel = $state['label'];
+            $canModerateContent = ($target->status ?? 'published') !== 'draft';
         } elseif ($report->reportable_type === 'comment' && $target) {
             $postTitle = $target->post?->title ?? 'Postingan';
             $title = 'Komentar pada "' . str($postTitle)->limit(38) . '"';
@@ -624,28 +643,94 @@ class AdminController extends Controller
             $snippet = $target->deleted_at ? '[Komentar telah dihapus]' : '"' . str($target->content)->limit(55) . '"';
             $meta = $comm . ' · ' . $snippet;
             $targetUrl = $target->post ? route('posts.show', $target->post) : null;
+            if ($target->post?->community) {
+                $moderationUrl = route('communities.moderation.index', $target->post->community->name);
+            }
+            $state = ModerationService::resolveTargetState($target);
+            $targetState = $state['state'];
+            $targetStateLabel = $state['label'];
+            $canModerateContent = $target->deleted_at === null;
             $canDeleteTarget = $target->deleted_at === null;
         } elseif ($report->reportable_type === 'user' && $target) {
             $title = $target->username ? '@' . $target->username : $target->name;
             $meta = $target->name;
             $targetUrl = $target->username ? route('profile.show', ['user' => $target->username]) : null;
+            $isBlocked = $target->isBlocked();
+            $targetState = $isBlocked ? 'blocked' : 'active';
+            $targetStateLabel = $isBlocked ? 'Diblokir' : 'Aktif';
             $canDeleteTarget = ! $target->isAdmin() && $target->id !== Auth::id();
         }
 
         return [
-            'display_title' => $title,
-            'display_meta' => $meta,
-            'target_url' => $targetUrl,
-            'can_delete_target' => $canDeleteTarget,
+            'display_title'        => $title,
+            'display_meta'         => $meta,
+            'target_url'           => $targetUrl,
+            'moderation_url'       => $moderationUrl,
+            'target_state'         => $targetState,
+            'target_state_label'   => $targetStateLabel,
+            'can_moderate_content' => $canModerateContent,
+            'can_delete_target'    => $canDeleteTarget,
         ];
     }
 
     public function reviewReport(Request $request, Report $report)
     {
         $validated = $request->validate([
-            'status'         => ['required', 'in:reviewed,resolved,dismissed'],
+            'status'         => ['required_without:content_action', 'nullable', 'in:reviewed,resolved,dismissed'],
+            'content_action' => ['nullable', 'in:approve,hide,delete'],
+            'note'           => ['nullable', 'string', 'max:255'],
             'apply_to_group' => ['sometimes', 'boolean'],
         ]);
+
+        if (! empty($validated['content_action'])) {
+            $target = $report->resolveTarget();
+            if (! ($target instanceof Post || $target instanceof Comment)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Aksi moderasi konten hanya berlaku untuk postingan atau komentar yang masih tersedia.',
+                ], 422);
+            }
+
+            if ($target instanceof Comment && $target->deleted_at !== null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Komentar ini sudah dihapus permanen.',
+                ], 422);
+            }
+
+            $community = $target instanceof Post ? $target->community : $target->post?->community;
+            $result = ModerationService::applyAction(
+                target: $target,
+                action: $validated['content_action'],
+                actor: Auth::user(),
+                community: $community,
+                triggerReport: $report,
+                note: $validated['note'] ?? null
+            );
+
+            if ($result['error_status'] !== null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $result['message'],
+                ], $result['error_status']);
+            }
+
+            $actionMsg = match ($validated['content_action']) {
+                'hide'    => 'Konten disembunyikan dari publik dan laporan diselesaikan.',
+                'approve' => 'Konten ditampilkan kembali dan laporan diselesaikan.',
+                'delete'  => 'Konten dihapus dan laporan diselesaikan.',
+            };
+
+            return response()->json([
+                'success'            => true,
+                'status'             => $result['report_status'],
+                'status_label'       => $result['report_status_label'],
+                'target_state'       => $result['target_state'],
+                'target_state_label' => $result['target_state_label'],
+                'updated_count'      => $result['updated_count'],
+                'message'            => $actionMsg,
+            ]);
+        }
 
         $payload = [
             'status'      => $validated['status'],
@@ -654,19 +739,43 @@ class AdminController extends Controller
         ];
 
         $updatedCount = 1;
+        $reporterIds = [$report->reporter_id];
 
         if ($request->boolean('apply_to_group', false)) {
             $groupQuery = Report::where('reportable_type', $report->reportable_type)
                 ->where('reportable_id', $report->reportable_id);
 
             $activeQuery = (clone $groupQuery)->whereIn('status', ['new', 'reviewed']);
-            $updatedCount = $activeQuery->count() > 0
-                ? $activeQuery->update($payload)
-                : $groupQuery->update($payload);
+            if ($activeQuery->count() > 0) {
+                $reporterIds = (clone $activeQuery)->pluck('reporter_id')->all();
+                $updatedCount = $activeQuery->update($payload);
+            } else {
+                $reporterIds = (clone $groupQuery)->pluck('reporter_id')->all();
+                $updatedCount = $groupQuery->update($payload);
+            }
 
             $report->refresh();
         } else {
             $report->update($payload);
+        }
+
+        if (in_array($validated['status'], ['resolved', 'dismissed'], true)) {
+            $target = $report->resolveTarget();
+            $targetMeta = $this->formatReportTargetMeta($report, $target);
+            $community = match (true) {
+                $target instanceof Community => $target,
+                $target instanceof Post      => $target->community,
+                $target instanceof Comment   => $target->post?->community,
+                default                      => null,
+            };
+            ModerationService::notifyReporters(
+                reporterIds: $reporterIds,
+                outcome: $validated['status'],
+                actor: Auth::user(),
+                community: $community,
+                targetLabel: $targetMeta['display_title'],
+                contentUrl: $targetMeta['target_url']
+            );
         }
 
         $msg = $updatedCount > 1
@@ -692,10 +801,16 @@ class AdminController extends Controller
             if ($target instanceof Community) {
                 $target->delete();
             } elseif ($target instanceof Post) {
+                ModerationService::recordExternalDeletion($target, Auth::user());
+                ModerationService::deletePostAssets($target);
                 $target->delete();
             } elseif ($target instanceof Comment) {
+                ModerationService::recordExternalDeletion($target, Auth::user());
                 $target->content = '';
                 $target->deleted_at = now();
+                if (SafeSchema::hasColumn('comments', 'is_hidden')) {
+                    $target->is_hidden = false;
+                }
                 $target->save();
             } elseif ($target instanceof User && ! $target->isAdmin() && $target->id !== Auth::id() && SafeSchema::hasColumn('users', 'is_blocked')) {
                 $payload = ['is_blocked' => true];
