@@ -4,30 +4,61 @@ namespace App\Providers;
 
 use App\Models\Community;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
         //
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
         View::composer('layouts.app', function ($view) {
+            $user = Auth::user();
+
+            // Komunitas pilihan
             $view->with(
                 'globalCommunities',
-                Community::visibleTo(Auth::user())->withCount('posts')->get()
+                Community::visibleTo($user)
+                    ->withCount('posts')
+                    ->get()
             );
+
+            // Komunitas yang sedang ramai
+            $trendingCommunities = Community::query()
+                ->whereRaw('communities.is_private IS FALSE')
+                ->whereRaw('communities.is_closed IS FALSE')
+                ->withCount([
+                    'posts as posts_count' => function ($query) {
+                        $query->where('posts.status', 'published');
+                    },
+                ])
+                ->selectSub(
+                    DB::table('posts')
+                        ->join('votes', 'votes.post_id', '=', 'posts.id')
+                        ->whereColumn('posts.community_id', 'communities.id')
+                        ->where('posts.status', 'published')
+                        ->selectRaw('COUNT(votes.id)'),
+                    'votes_count'
+                )
+                ->orderByRaw(
+                    '(SELECT COUNT(*) FROM posts
+                        WHERE posts.community_id = communities.id
+                        AND posts.status = ?) +
+                     (SELECT COUNT(*) FROM posts
+                        INNER JOIN votes ON votes.post_id = posts.id
+                        WHERE posts.community_id = communities.id
+                        AND posts.status = ?) DESC',
+                    ['published', 'published']
+                )
+                ->limit(3)
+                ->get();
+
+            $view->with('trendingCommunities', $trendingCommunities);
         });
     }
 }
