@@ -11,6 +11,14 @@ class ModerationNotification extends Notification
 {
     use Queueable;
 
+    public const USER_VISIBLE_ACTIONS = [
+        'content_hidden',
+        'content_deleted',
+        'content_approved',
+        'report_resolved',
+        'report_dismissed',
+    ];
+
     public function __construct(
         public User $actor,
         public string $actionType,
@@ -52,6 +60,12 @@ class ModerationNotification extends Notification
         $actorName = $this->actor->name;
         $targetName = $this->targetUser?->name ?? 'Pengguna';
         $communityName = $this->community ? "c/{$this->community->name}" : '';
+        $moderatorLabel = $communityName !== '' ? "Moderator {$communityName}" : 'Administrator CoHub';
+        $contentTitle = $this->extra['content_title'] ?? 'kontenmu';
+        $contentType = ($this->extra['content_type'] ?? 'post') === 'comment' ? 'komentar' : 'postingan';
+        $note = trim((string) ($this->extra['note'] ?? ''));
+        $noteSuffix = $note !== '' ? " Catatan: {$note}." : '.';
+        $targetLabel = $this->extra['target_label'] ?? 'konten yang kamu laporkan';
 
         return match ($this->actionType) {
             'block_user' => "{$actorName} memblokir akun {$targetName}.",
@@ -61,17 +75,55 @@ class ModerationNotification extends Notification
             'reopen_community' => "{$actorName} membuka kembali komunitas {$communityName}.",
             'add_moderator' => "{$actorName} menambahkan {$targetName} sebagai moderator {$communityName}.",
             'remove_moderator' => "{$actorName} mencopot status moderator {$targetName} di {$communityName}.",
+            'content_hidden' => "{$moderatorLabel} menyembunyikan {$contentType}mu: \"{$contentTitle}\"{$noteSuffix}",
+            'content_deleted' => "{$moderatorLabel} menghapus {$contentType}mu: \"{$contentTitle}\"{$noteSuffix}",
+            'content_approved' => "{$moderatorLabel} menampilkan kembali {$contentType}mu: \"{$contentTitle}\"{$noteSuffix}",
+            'report_resolved' => "{$moderatorLabel} telah menindaklanjuti laporanmu mengenai {$targetLabel}.",
+            'report_dismissed' => "{$moderatorLabel} telah meninjau laporanmu mengenai {$targetLabel} dan menutup laporan tanpa tindakan.",
             default => "{$actorName} melakukan tindakan moderasi.",
         };
     }
 
     protected function resolveUrl(): string
     {
+        $url = $this->extra['content_url'] ?? null;
+        if (is_string($url) && $url !== '') {
+            return $url;
+        }
+
         if ($this->community) {
             return route('communities.show', $this->community->name);
         }
 
+        if (in_array($this->actionType, self::USER_VISIBLE_ACTIONS, true)) {
+            return route('dashboard');
+        }
+
         return route('admin.users.index');
+    }
+
+    /**
+     * Dispatch a user-scoped moderation notice directly to a single recipient
+     * (e.g. content author or reporter).
+     */
+    public static function sendToUser(
+        User $actor,
+        string $actionType,
+        User $recipient,
+        ?Community $community = null,
+        array $extra = []
+    ): void {
+        if ($recipient->id === $actor->id || $recipient->isBlocked()) {
+            return;
+        }
+
+        $recipient->notify(new self(
+            actor: $actor,
+            actionType: $actionType,
+            targetUser: $recipient,
+            community: $community,
+            extra: $extra
+        ));
     }
 
     /**

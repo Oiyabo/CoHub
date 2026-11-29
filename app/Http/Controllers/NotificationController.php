@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Notifications\ModerationNotification;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -9,14 +11,85 @@ use Illuminate\View\View;
 
 class NotificationController extends Controller
 {
+    private function isModeratorOrAdmin(User $user): bool
+    {
+        return $user->isAdmin()
+            || $user->moderatedCommunities()->exists()
+            || $user->createdCommunities()->exists();
+    }
+
+    private function applyModerationVisibility($query, User $user, bool $isModOrAdmin): void
+    {
+        if ($isModOrAdmin) {
+            return;
+        }
+
+        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
+        $userActions = ModerationNotification::USER_VISIBLE_ACTIONS;
+
+        if ($isPgsql) {
+            $allowedSql = collect($userActions)->map(fn ($a) => "'" . $a . "'")->implode(', ');
+            $query->where(function ($q) use ($user, $allowedSql) {
+                $q->whereRaw("(data::jsonb ->> 'category') IS DISTINCT FROM 'moderation'")
+                    ->orWhere(function ($sub) use ($user, $allowedSql) {
+                        $sub->whereRaw("(data::jsonb ->> 'category') = 'moderation'")
+                            ->whereRaw("(data::jsonb ->> 'action_type') IN ({$allowedSql})")
+                            ->whereRaw("(data::jsonb ->> 'target_user_id') = ?", [(string) $user->id]);
+                    });
+            });
+
+            return;
+        }
+
+        $query->where(function ($q) use ($user, $userActions) {
+            $q->whereNull('data->category')
+                ->orWhere('data->category', '!=', 'moderation')
+                ->orWhere(function ($sub) use ($user, $userActions) {
+                    $sub->where('data->category', 'moderation')
+                        ->whereIn('data->action_type', $userActions)
+                        ->where(function ($target) use ($user) {
+                            $target->where('data->target_user_id', (int) $user->id)
+                                ->orWhere('data->target_user_id', (string) $user->id);
+                        });
+                });
+        });
+    }
+
+    private function userHasOwnModerationNotices(User $user): bool
+    {
+        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
+        $userActions = ModerationNotification::USER_VISIBLE_ACTIONS;
+
+        $query = $user->notifications();
+
+        if ($isPgsql) {
+            $allowedSql = collect($userActions)->map(fn ($a) => "'" . $a . "'")->implode(', ');
+
+            return $query
+                ->whereRaw("(data::jsonb ->> 'category') = 'moderation'")
+                ->whereRaw("(data::jsonb ->> 'action_type') IN ({$allowedSql})")
+                ->whereRaw("(data::jsonb ->> 'target_user_id') = ?", [(string) $user->id])
+                ->exists();
+        }
+
+        return $query
+            ->where('data->category', 'moderation')
+            ->whereIn('data->action_type', $userActions)
+            ->where(function ($target) use ($user) {
+                $target->where('data->target_user_id', (int) $user->id)
+                    ->orWhere('data->target_user_id', (string) $user->id);
+            })
+            ->exists();
+    }
+
     // Menampilkan daftar notifikasi pengguna
     public function index(Request $request): View
     {
-       $filter = $request->query('filter', 'all');
+        $user = $request->user();
+        $filter = $request->query('filter', 'all');
 
-        $canSeeModeration = $request->user()->isAdmin()
-            || $request->user()->moderatedCommunities()->exists()
-            || $request->user()->createdCommunities()->exists();
+        $isModOrAdmin = $this->isModeratorOrAdmin($user);
+        $canSeeModeration = $isModOrAdmin || $this->userHasOwnModerationNotices($user);
 
         $allowedFilters = ['all', 'comment', 'reply', 'vote', 'moderation'];
 
@@ -28,21 +101,10 @@ class NotificationController extends Controller
             $filter = 'all';
         }
 
-        $query = $request->user()->notifications()->latest();
+        $query = $user->notifications()->latest();
         $isPgsql = DB::connection()->getDriverName() === 'pgsql';
 
-        if (!$canSeeModeration) {
-            if ($isPgsql) {
-                $query->whereRaw(
-                    "(data::jsonb ->> 'category') IS DISTINCT FROM 'moderation'"
-                );
-            } else {
-                $query->where(function ($q) {
-                    $q->whereNull('data->category')
-                        ->orWhere('data->category', '!=', 'moderation');
-                });
-            }
-        }
+        $this->applyModerationVisibility($query, $user, $isModOrAdmin);
 
         if ($filter !== 'all') {
             if ($isPgsql) {
@@ -60,35 +122,13 @@ class NotificationController extends Controller
             ->withQueryString();
 
         // Menghitung notifikasi yang belum dibaca
-        $unreadQuery = $request->user()->unreadNotifications();
-        if (!$canSeeModeration) {
-            if ($isPgsql) {
-                $unreadQuery->whereRaw(
-                    "(data::jsonb ->> 'category') IS DISTINCT FROM 'moderation'"
-                );
-            } else {
-                $unreadQuery->where(function ($q) {
-                    $q->whereNull('data->category')
-                        ->orWhere('data->category', '!=', 'moderation');
-                });
-            }
-        }
+        $unreadQuery = $user->unreadNotifications();
+        $this->applyModerationVisibility($unreadQuery, $user, $isModOrAdmin);
         $unreadCount = $unreadQuery->count();
 
         // Menghitung notifikasi yang sudah dibaca
-        $readQuery = $request->user()->notifications()->whereNotNull('read_at');
-        if (!$canSeeModeration) {
-            if ($isPgsql) {
-                $readQuery->whereRaw(
-                    "(data::jsonb ->> 'category') IS DISTINCT FROM 'moderation'"
-                );
-            } else {
-                $readQuery->where(function ($q) {
-                    $q->whereNull('data->category')
-                        ->orWhere('data->category', '!=', 'moderation');
-                });
-            }
-        }
+        $readQuery = $user->notifications()->whereNotNull('read_at');
+        $this->applyModerationVisibility($readQuery, $user, $isModOrAdmin);
         $readCount = $readQuery->count();
 
         return view('notifications.index', compact(
@@ -164,25 +204,11 @@ class NotificationController extends Controller
     // Menghapus seluruh notifikasi yang sudah dibaca
     public function destroyAllRead(Request $request): RedirectResponse
     {
-        $canSeeModeration = $request->user()->isAdmin()
-            || $request->user()->moderatedCommunities()->exists()
-            || $request->user()->createdCommunities()->exists();
+        $user = $request->user();
+        $isModOrAdmin = $this->isModeratorOrAdmin($user);
 
-        $query = $request->user()->notifications()->whereNotNull('read_at');
-        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
-
-        if (!$canSeeModeration) {
-            if ($isPgsql) {
-                $query->whereRaw(
-                    "(data::jsonb ->> 'category') IS DISTINCT FROM 'moderation'"
-                );
-            } else {
-                $query->where(function ($q) {
-                    $q->whereNull('data->category')
-                        ->orWhere('data->category', '!=', 'moderation');
-                });
-            }
-        }
+        $query = $user->notifications()->whereNotNull('read_at');
+        $this->applyModerationVisibility($query, $user, $isModOrAdmin);
 
         $query->delete();
 
