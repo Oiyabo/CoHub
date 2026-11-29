@@ -22,10 +22,5 @@
            class="px-4 py-1.5 rounded-xl text-xs font-semibold transition-all {{ request()->routeIs('admin.reports.*') ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
             Laporan
         </a>
-
-        <a href="{{ route('admin.roles.index') }}"
-           class="px-4 py-1.5 rounded-xl text-xs font-semibold transition-all {{ request()->routeIs('admin.roles.*') ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
-            Hak Akses
-        </a>
     </div>
 </div>

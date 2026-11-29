@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 
 class CreateAdminCommand extends Command
 {
@@ -33,13 +34,7 @@ class CreateAdminCommand extends Command
         $this->info('  Injeksi / Tambah Akun Admin CoHub   ');
         $this->info('======================================');
 
-        // 1. Ambil atau minta input Nama
-        $name = $this->option('name');
-        if (empty($name)) {
-            $name = $this->ask('Masukkan Nama Admin', 'Administrator');
-        }
-
-        // 2. Ambil atau minta input Email
+        // 1. Ambil atau minta input Email
         $email = $this->option('email');
         while (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -48,7 +43,7 @@ class CreateAdminCommand extends Command
             $email = $this->ask('Masukkan Email Admin');
         }
 
-        // 3. Cek apakah user dengan email tersebut sudah ada di database
+        // 2. Cek apakah user dengan email tersebut sudah ada di database
         $existingUser = User::where('email', $email)->first();
 
         if ($existingUser) {
@@ -79,6 +74,11 @@ class CreateAdminCommand extends Command
             }
 
             // Jika user ada tapi role-nya bukan admin
+            if ($existingUser->isBlocked()) {
+                $this->error("Akun [{$email}] sedang diblokir dan tidak dapat dipromosikan menjadi Admin.");
+                return Command::FAILURE;
+            }
+
             $shouldPromote = $this->input->isInteractive() 
                 ? $this->confirm("Role user saat ini adalah [{$existingUser->role}]. Jadikan akun ini sebagai ADMIN?", true) 
                 : true;
@@ -113,7 +113,13 @@ class CreateAdminCommand extends Command
             return Command::INVALID;
         }
 
-        // 4. Jika user belum ada, ambil/minta input Password
+        // 3. Jika user belum ada, ambil/minta input Nama dan Password
+        $name = $this->option('name');
+        if (empty($name)) {
+            $name = $this->ask('Masukkan Nama Admin', 'Administrator');
+        }
+
+        // 4. Ambil/minta input Password
         $password = $this->option('password');
         if (empty($password)) {
             $password = $this->promptPassword(true);
@@ -124,9 +130,21 @@ class CreateAdminCommand extends Command
             }
         }
 
+        $baseUsername = strtolower(substr(Str::slug(Str::before($email, '@'), ''), 0, 30));
+        if ($baseUsername === '' || strlen($baseUsername) < 3) {
+            $baseUsername = 'admin' . rand(100, 999);
+        }
+        $username = $baseUsername;
+        $counter = 1;
+        while (User::where('username', $username)->exists()) {
+            $username = $baseUsername . $counter;
+            $counter++;
+        }
+
         // 5. Simpan user admin baru ke database
         $user = new User([
             'name' => $name,
+            'username' => $username,
             'email' => $email,
             'password' => $password,
             'role' => 'admin',

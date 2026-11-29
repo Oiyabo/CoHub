@@ -315,9 +315,12 @@ class NotificationTest extends TestCase
         $otherAdmin = User::factory()->create(['role' => 'admin']);
         $targetUser = User::factory()->create(['role' => 'user', 'name' => 'Calon Admin']);
 
-        $this->actingAs($actorAdmin)
-            ->postJson(route('admin.users.update-role', $targetUser), ['role' => 'admin'])
-            ->assertOk();
+        ModerationNotification::send(
+            actor: $actorAdmin,
+            actionType: 'update_role',
+            targetUser: $targetUser,
+            extra: ['old_role' => 'user', 'new_role' => 'admin']
+        );
 
         $this->assertCount(1, $otherAdmin->fresh()->notifications);
         $notif = $otherAdmin->fresh()->notifications->first();
@@ -619,9 +622,14 @@ class NotificationTest extends TestCase
         $otherAdmin = User::factory()->create(['role' => 'admin', 'name' => 'Admin B']);
         $targetUser = User::factory()->create(['role' => 'user', 'name' => 'User C']);
 
-        $this->actingAs($actorAdmin)->postJson(route('admin.users.update-role', $targetUser), [
-            'role' => 'admin',
-        ])->assertOk();
+        $targetUser->forceFill(['role' => 'admin'])->save();
+
+        ModerationNotification::send(
+            actor: $actorAdmin,
+            actionType: 'update_role',
+            targetUser: $targetUser,
+            extra: ['old_role' => 'user', 'new_role' => 'admin']
+        );
 
         // otherAdmin menerima notifikasi
         $this->assertCount(1, $otherAdmin->fresh()->notifications);
@@ -634,19 +642,16 @@ class NotificationTest extends TestCase
         $this->assertCount(0, $actorAdmin->fresh()->notifications);
     }
 
-    public function test_no_duplicate_notification_when_role_unchanged(): void
+    public function test_role_promotion_web_endpoint_is_disabled(): void
     {
         $actorAdmin = User::factory()->create(['role' => 'admin']);
-        $otherAdmin = User::factory()->create(['role' => 'admin']);
         $targetUser = User::factory()->create(['role' => 'user']);
 
-        // Kirim perubahan role ke role yang sama persis
-        $this->actingAs($actorAdmin)->postJson(route('admin.users.update-role', $targetUser), [
-            'role' => 'user',
-        ])->assertOk();
+        $this->actingAs($actorAdmin)
+            ->postJson("/admin/users/{$targetUser->id}/role", ['role' => 'admin'])
+            ->assertNotFound();
 
-        // Tidak boleh ada notifikasi yang terkirim
-        $this->assertCount(0, $otherAdmin->fresh()->notifications);
+        $this->assertSame('user', $targetUser->fresh()->role);
     }
 
     public function test_no_duplicate_notification_when_removing_non_moderator(): void

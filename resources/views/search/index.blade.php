@@ -101,10 +101,20 @@
                                 </p>
                             </a>
 
-                            <div class="mt-4 pt-3 border-t border-slate-100">
+                            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                                 <span class="text-[11px] text-slate-400">
                                     {{ $post->comments_count }} komentar
                                 </span>
+
+                                @auth
+                                    @if(auth()->id() !== $post->user_id)
+                                        <button type="button"
+                                            @click="$dispatch('open-report', { type: 'post', id: {{ $post->id }}, label: @js(\Illuminate\Support\Str::limit($post->title, 50)) })"
+                                            class="text-[11px] font-semibold text-slate-400 hover:text-rose-600 transition-colors cursor-pointer">
+                                            Laporkan
+                                        </button>
+                                    @endif
+                                @endauth
                             </div>
                         </article>
                     @empty
@@ -173,10 +183,22 @@
                                         {{ $community->description ?: 'Belum ada deskripsi komunitas.' }}
                                     </p>
 
-                                    <a href="{{ route('communities.show', $community->name) }}"
-                                        class="inline-block mt-3 text-[11px] font-bold text-blue-600 hover:underline">
-                                        Lihat komunitas →
-                                    </a>
+                                    <div class="mt-3 flex items-center justify-between gap-2">
+                                        <a href="{{ route('communities.show', $community->name) }}"
+                                            class="inline-block text-[11px] font-bold text-blue-600 hover:underline">
+                                            Lihat komunitas →
+                                        </a>
+
+                                        @auth
+                                            @if(auth()->id() !== $community->created_by)
+                                                <button type="button"
+                                                    @click="$dispatch('open-report', { type: 'community', id: {{ $community->id }}, label: @js('c/' . $community->name) })"
+                                                    class="text-[11px] font-semibold text-slate-400 hover:text-rose-600 transition-colors cursor-pointer">
+                                                    Laporkan
+                                                </button>
+                                            @endif
+                                        @endauth
+                                    </div>
                                 </div>
                             </div>
                         </article>
@@ -223,10 +245,22 @@
                                     @endif
                                 </div>
 
-                                <a href="{{ route('profile.show', ['user' => $resultUser->username]) }}"
-                                    class="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-bold hover:bg-blue-100 shrink-0">
-                                    Lihat profil
-                                </a>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    @auth
+                                        @if(auth()->id() !== $resultUser->id)
+                                            <button type="button"
+                                                @click="$dispatch('open-report', { type: 'user', id: {{ $resultUser->id }}, label: @js('@' . ($resultUser->username ?? $resultUser->name)) })"
+                                                class="px-2.5 py-2 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer">
+                                                Laporkan
+                                            </button>
+                                        @endif
+                                    @endauth
+
+                                    <a href="{{ route('profile.show', ['user' => $resultUser->username]) }}"
+                                        class="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-bold hover:bg-blue-100 shrink-0">
+                                        Lihat profil
+                                    </a>
+                                </div>
                             </div>
                         </article>
                     @empty

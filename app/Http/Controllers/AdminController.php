@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Comment;
 use App\Models\Community;
+use App\Models\ModerationLog;
 use App\Models\Post;
 use App\Models\Report;
 use App\Models\User;
 use App\Notifications\ModerationNotification;
 use App\Services\ModerationService;
 use App\Support\SafeSchema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
@@ -57,36 +59,61 @@ class AdminController extends Controller
         $hasClosedCol = SafeSchema::hasColumn('communities', 'is_closed');
         $hasBlockedCol = SafeSchema::hasColumn('users', 'is_blocked');
 
+        $tz = config('app.timezone', 'UTC');
+        $todayStart = now($tz)->startOfDay();
+        $rangeStart = $todayStart->copy()->subDays(6);
+        $rangeEnd = $todayStart->copy()->endOfDay();
+
+        $rangeStartUtc = $rangeStart->copy()->utc();
+        $todayStartUtc = $todayStart->copy()->utc();
+        $rangeEndUtc = $rangeEnd->copy()->utc();
+
         $stats = [
             'total_users'        => $sidebarStats['total_users'],
-            'users_this_week'    => User::where('created_at', '>=', now()->subDays(7))->count(),
+            'users_this_week'    => User::where('created_at', '>=', $rangeStartUtc)->count(),
             'total_communities'  => Community::count(),
             'active_communities' => $sidebarStats['active_communities'],
-            'communities_new'    => Community::where('created_at', '>=', now()->subDays(7))->count(),
+            'communities_new'    => Community::where('created_at', '>=', $rangeStartUtc)->count(),
             'total_posts'        => $sidebarStats['total_posts'],
-            'posts_today'        => Post::whereDate('created_at', today())->count(),
+            'posts_today'        => Post::where('created_at', '>=', $todayStartUtc)
+                ->where('created_at', '<=', $rangeEndUtc)
+                ->count(),
             'pending_reports'    => $sidebarStats['pending_reports'],
-            'total_comments'     => Comment::count(),
+            'total_comments'     => Comment::whereNull('deleted_at')->count(),
             'closed_communities' => $hasClosedCol ? Community::where('is_closed', true)->count() : 0,
             'admin_count'        => User::where('role', 'admin')->count(),
             'blocked_count'      => $hasBlockedCol ? User::where('is_blocked', true)->count() : 0,
         ];
 
+        $postBuckets = Post::where('created_at', '>=', $rangeStartUtc)
+            ->where('created_at', '<=', $rangeEndUtc)
+            ->get(['created_at'])
+            ->groupBy(fn ($p) => $p->created_at->copy()->timezone($tz)->toDateString());
+
+        $commentBuckets = Comment::whereNull('deleted_at')
+            ->where('created_at', '>=', $rangeStartUtc)
+            ->where('created_at', '<=', $rangeEndUtc)
+            ->get(['created_at'])
+            ->groupBy(fn ($c) => $c->created_at->copy()->timezone($tz)->toDateString());
+
         $activityData = [];
         for ($i = 6; $i >= 0; $i--) {
-            $dateObj = now()->subDays($i);
-            $date = $dateObj->toDateString();
-            $posts = Post::whereDate('created_at', $date)->count();
-            $comments = Comment::whereDate('created_at', $date)->count();
+            $dateObj = $todayStart->copy()->subDays($i);
+            $dateKey = $dateObj->toDateString();
+            $posts = isset($postBuckets[$dateKey]) ? $postBuckets[$dateKey]->count() : 0;
+            $comments = isset($commentBuckets[$dateKey]) ? $commentBuckets[$dateKey]->count() : 0;
+
             $activityData[] = [
-                'date'     => $dateObj->format('d M'),
-                'posts'    => $posts,
-                'comments' => $comments,
-                'total'    => $posts + $comments,
+                'date'      => $dateObj->format('d M'),
+                'full_date' => $dateKey,
+                'is_today'  => $i === 0,
+                'posts'     => $posts,
+                'comments'  => $comments,
+                'total'     => $posts + $comments,
             ];
         }
 
-        $maxTotal = collect($activityData)->max('total');
+        $maxTotal = collect($activityData)->max('total') ?? 0;
         $peakIndex = null;
         if ($maxTotal > 0) {
             foreach ($activityData as $idx => $item) {
@@ -94,9 +121,14 @@ class AdminController extends Controller
                     $peakIndex = $idx;
                 }
             }
-        } else {
-            $peakIndex = 5;
         }
+
+        $activitySummary = [
+            'posts_7d'    => collect($activityData)->sum('posts'),
+            'comments_7d' => collect($activityData)->sum('comments'),
+            'total_7d'    => collect($activityData)->sum('total'),
+            'range_label' => $rangeStart->format('d M Y') . ' - ' . $todayStart->format('d M Y'),
+        ];
 
         $recentUsers = User::latest()->take(5)->get()->map(function ($u) {
             return [
@@ -137,7 +169,7 @@ class AdminController extends Controller
             ->take(6)
             ->values();
 
-        return view('admin.dashboard', compact('stats', 'sidebarStats', 'activityData', 'peakIndex', 'recentActivities'));
+        return view('admin.dashboard', compact('stats', 'sidebarStats', 'activityData', 'peakIndex', 'activitySummary', 'recentActivities'));
     }
 
     public function manageUsers(Request $request)
@@ -247,66 +279,6 @@ class AdminController extends Controller
         ]);
     }
 
-    public function updateUserRole(Request $request, User $user)
-    {
-        if (! Auth::user()->isAdmin()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Kewenangan tidak mencukupi untuk mengubah peran.',
-            ], 403);
-        }
-
-        $validated = $request->validate([
-            'role' => ['required', 'in:user,admin'],
-        ]);
-
-        $newRole = $validated['role'];
-
-        if ($user->id === Auth::id()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Demi keamanan, Anda tidak dapat mengubah peran akun Anda sendiri.',
-            ], 403);
-        }
-
-        if ($user->isBlocked() && $newRole === 'admin') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Pengguna yang sedang diblokir tidak dapat diberi peran Admin.',
-            ], 422);
-        }
-
-        if ($user->isAdmin() && $newRole !== 'admin' && User::where('role', 'admin')->count() <= 1) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Sistem harus memiliki minimal satu Admin aktif.',
-            ], 422);
-        }
-
-        if ($user->role === $newRole) {
-            return response()->json([
-                'success' => true,
-                'role'    => $user->role,
-                'message' => "Peran {$user->name} sudah berstatus {$newRole}.",
-            ]);
-        }
-
-        $user->update(['role' => $newRole]);
-
-        ModerationNotification::send(
-            actor: Auth::user(),
-            actionType: 'update_role',
-            targetUser: $user,
-            extra: ['new_role' => $newRole]
-        );
-
-        return response()->json([
-            'success' => true,
-            'role'    => $user->role,
-            'message' => "Peran {$user->name} berhasil diubah menjadi " . ($newRole === 'admin' ? 'Admin' : 'User') . '.',
-        ]);
-    }
-
     public function manageCommunities(Request $request)
     {
         $search = trim((string) $request->get('search', ''));
@@ -384,8 +356,13 @@ class AdminController extends Controller
     {
         $sidebarStats = $this->sidebarSummary();
 
+        $tab = in_array($request->get('tab', 'reports'), ['reports', 'logs'], true)
+            ? $request->get('tab', 'reports')
+            : 'reports';
+
         $allowedStatuses = ['all', 'new', 'reviewed', 'resolved', 'dismissed'];
         $allowedTypes = ['all', 'post', 'comment', 'user', 'community'];
+        $allowedActions = ['all', 'approve', 'hide', 'delete', 'dismiss'];
         $allowedSorts = ['latest', 'most_reported', 'priority'];
 
         $statusFilter = in_array($request->get('status', 'all'), $allowedStatuses, true)
@@ -393,6 +370,9 @@ class AdminController extends Controller
             : 'all';
         $typeFilter = in_array($request->get('type', 'all'), $allowedTypes, true)
             ? $request->get('type', 'all')
+            : 'all';
+        $actionFilter = in_array($request->get('action', 'all'), $allowedActions, true)
+            ? $request->get('action', 'all')
             : 'all';
         $sort = in_array($request->get('sort', 'latest'), $allowedSorts, true)
             ? $request->get('sort', 'latest')
@@ -413,33 +393,113 @@ class AdminController extends Controller
             'user' => 0,
             'community' => 0,
         ];
+        $actionCounts = [
+            'all' => 0,
+            'approve' => 0,
+            'hide' => 0,
+            'delete' => 0,
+            'dismiss' => 0,
+        ];
 
-        if (! SafeSchema::hasTable('reports')) {
-            $reports = new LengthAwarePaginator([], 0, 15);
+        $hasReportsTable = SafeSchema::hasTable('reports');
+        $hasLogsTable = SafeSchema::hasTable('moderation_logs');
+
+        if ($hasLogsTable) {
+            $logRaw = ModerationLog::selectRaw('action, count(*) as total')
+                ->groupBy('action')
+                ->pluck('total', 'action');
+
+            $actionCounts = [
+                'all' => (int) $logRaw->sum(),
+                'approve' => (int) ($logRaw['approve'] ?? 0),
+                'hide' => (int) ($logRaw['hide'] ?? 0),
+                'delete' => (int) ($logRaw['delete'] ?? 0),
+                'dismiss' => (int) ($logRaw['dismiss'] ?? 0),
+            ];
+        }
+
+        if ($hasReportsTable) {
+            $statusRaw = Report::selectRaw('status, count(*) as total')
+                ->groupBy('status')
+                ->pluck('total', 'status');
+
+            $statusCounts = [
+                'all' => (int) $statusRaw->sum(),
+                'new' => (int) ($statusRaw['new'] ?? 0),
+                'reviewed' => (int) ($statusRaw['reviewed'] ?? 0),
+                'resolved' => (int) ($statusRaw['resolved'] ?? 0),
+                'dismissed' => (int) ($statusRaw['dismissed'] ?? 0),
+            ];
+        }
+
+        $logs = new LengthAwarePaginator([], 0, 15);
+        $reports = new LengthAwarePaginator([], 0, 15);
+
+        if ($tab === 'logs') {
+            if ($hasLogsTable) {
+                $logTypeRaw = ModerationLog::when($actionFilter !== 'all', fn ($q) => $q->where('action', $actionFilter))
+                    ->selectRaw('target_type, count(*) as total')
+                    ->groupBy('target_type')
+                    ->pluck('total', 'target_type');
+
+                $typeCounts = [
+                    'all' => (int) $logTypeRaw->sum(),
+                    'post' => (int) ($logTypeRaw['post'] ?? 0),
+                    'comment' => (int) ($logTypeRaw['comment'] ?? 0),
+                    'user' => 0,
+                    'community' => 0,
+                ];
+
+                $logs = ModerationLog::with(['community', 'moderator', 'targetAuthor'])
+                    ->when($actionFilter !== 'all', fn ($q) => $q->where('action', $actionFilter))
+                    ->when(in_array($typeFilter, ['post', 'comment'], true), fn ($q) => $q->where('target_type', $typeFilter))
+                    ->when($search !== '', function (Builder $q) use ($search) {
+                        $term = '%' . mb_strtolower($search) . '%';
+                        $q->where(function (Builder $sub) use ($term) {
+                            $sub->whereRaw('LOWER(target_snapshot) LIKE ?', [$term])
+                                ->orWhereRaw("LOWER(COALESCE(note, '')) LIKE ?", [$term])
+                                ->orWhereHas('community', fn ($c) => $c->whereRaw('LOWER(name) LIKE ?', [$term]))
+                                ->orWhereHas('moderator', fn ($m) => $m->whereRaw('LOWER(name) LIKE ?', [$term]))
+                                ->orWhereHas('targetAuthor', fn ($a) => $a->whereRaw('LOWER(name) LIKE ?', [$term]));
+                        });
+                    })
+                    ->latest()
+                    ->paginate(15)
+                    ->withQueryString();
+            }
 
             return view('admin.reports', compact(
+                'tab',
                 'reports',
+                'logs',
                 'sidebarStats',
                 'statusFilter',
                 'typeFilter',
+                'actionFilter',
                 'sort',
                 'search',
                 'statusCounts',
-                'typeCounts'
+                'typeCounts',
+                'actionCounts'
             ));
         }
 
-        $statusRaw = Report::selectRaw('status, count(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
-
-        $statusCounts = [
-            'all' => (int) $statusRaw->sum(),
-            'new' => (int) ($statusRaw['new'] ?? 0),
-            'reviewed' => (int) ($statusRaw['reviewed'] ?? 0),
-            'resolved' => (int) ($statusRaw['resolved'] ?? 0),
-            'dismissed' => (int) ($statusRaw['dismissed'] ?? 0),
-        ];
+        if (! $hasReportsTable) {
+            return view('admin.reports', compact(
+                'tab',
+                'reports',
+                'logs',
+                'sidebarStats',
+                'statusFilter',
+                'typeFilter',
+                'actionFilter',
+                'sort',
+                'search',
+                'statusCounts',
+                'typeCounts',
+                'actionCounts'
+            ));
+        }
 
         $typeRaw = Report::when($statusFilter !== 'all', fn ($q) => $q->where('status', $statusFilter))
             ->selectRaw('reportable_type, count(*) as total')
@@ -593,14 +653,18 @@ class AdminController extends Controller
         ))->withQueryString();
 
         return view('admin.reports', compact(
+            'tab',
             'reports',
+            'logs',
             'sidebarStats',
             'statusFilter',
             'typeFilter',
+            'actionFilter',
             'sort',
             'search',
             'statusCounts',
-            'typeCounts'
+            'typeCounts',
+            'actionCounts'
         ));
     }
 
@@ -858,6 +922,10 @@ class AdminController extends Controller
             );
         }
 
+        $request->merge([
+            'reason' => trim((string) $request->input('reason', '')),
+        ]);
+
         $validated = $request->validate([
             'reportable_type' => ['required', 'in:community,post,comment,user'],
             'reportable_id'   => ['required', 'integer', 'min:1'],
@@ -866,8 +934,8 @@ class AdminController extends Controller
 
         $target = match ($validated['reportable_type']) {
             'community' => Community::find($validated['reportable_id']),
-            'post'      => Post::find($validated['reportable_id']),
-            'comment'   => Comment::find($validated['reportable_id']),
+            'post'      => Post::with('community')->find($validated['reportable_id']),
+            'comment'   => Comment::with('post.community')->find($validated['reportable_id']),
             'user'      => User::find($validated['reportable_id']),
             default     => null,
         };
@@ -878,6 +946,52 @@ class AdminController extends Controller
                 'Target yang dilaporkan tidak ditemukan atau sudah dihapus.',
                 $target ? 422 : 404
             );
+        }
+
+        $reporter = Auth::user();
+
+        if ($target instanceof Post) {
+            if (($target->status ?? 'published') === 'draft') {
+                return $this->reportErrorResponse(
+                    $request,
+                    'Postingan draft tidak dapat dilaporkan.',
+                    404
+                );
+            }
+
+            if ($target->community && ! $target->community->canBeViewedBy($reporter)) {
+                return $this->reportErrorResponse(
+                    $request,
+                    'Anda tidak memiliki akses untuk melaporkan konten komunitas privat ini.',
+                    403
+                );
+            }
+
+            if ($target->isHidden() && ! $reporter->isAdmin() && ! ($target->community_id && $reporter->isAuthorizedOf($target->community_id))) {
+                return $this->reportErrorResponse(
+                    $request,
+                    'Konten ini sudah disembunyikan oleh moderator.',
+                    422
+                );
+            }
+        }
+
+        if ($target instanceof Comment) {
+            if ($target->post?->community && ! $target->post->community->canBeViewedBy($reporter)) {
+                return $this->reportErrorResponse(
+                    $request,
+                    'Anda tidak memiliki akses untuk melaporkan komentar komunitas privat ini.',
+                    403
+                );
+            }
+
+            if ($target->isHidden() && ! $reporter->isAdmin() && ! ($target->post?->community_id && $reporter->isAuthorizedOf($target->post->community_id))) {
+                return $this->reportErrorResponse(
+                    $request,
+                    'Komentar ini sudah disembunyikan oleh moderator.',
+                    422
+                );
+            }
         }
 
         $ownerId = match (true) {
@@ -934,28 +1048,5 @@ class AdminController extends Controller
         return $request->expectsJson()
             ? response()->json(['success' => false, 'message' => $message], $status)
             : back()->with('error', $message);
-    }
-
-    public function manageRoles(Request $request)
-    {
-        $search = trim((string) $request->get('search', ''));
-
-        $users = User::with(['createdCommunities', 'moderatedCommunities'])
-            ->when($search !== '', function ($q) use ($search) {
-                $term = '%' . mb_strtolower($search) . '%';
-                $q->where(function ($sub) use ($term) {
-                    $sub->whereRaw('LOWER(name) LIKE ?', [$term])
-                        ->orWhereRaw("LOWER(COALESCE(username, '')) LIKE ?", [$term])
-                        ->orWhereRaw('LOWER(email) LIKE ?', [$term]);
-                });
-            })
-            ->orderByRaw("case when role = 'admin' then 0 else 1 end asc")
-            ->latest()
-            ->paginate(15)
-            ->withQueryString();
-
-        $sidebarStats = $this->sidebarSummary();
-
-        return view('admin.roles', compact('users', 'search', 'sidebarStats'));
     }
 }

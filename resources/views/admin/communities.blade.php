@@ -135,8 +135,10 @@
                     </button>
                     <button type="button"
                             @click="executeDelete()"
-                            class="px-5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors cursor-pointer">
-                        Ya, hapus
+                            :disabled="submitting"
+                            class="px-5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-xl transition-colors cursor-pointer">
+                        <span x-show="!submitting">Ya, hapus</span>
+                        <span x-show="submitting" style="display: none;">Memproses...</span>
                     </button>
                 </div>
             </div>
@@ -150,6 +152,7 @@
                 confirmOpen: false,
                 targetId: null,
                 targetName: '',
+                submitting: false,
                 flashMsg: '',
                 flashType: 'success',
                 flashTimeout: null,
@@ -161,11 +164,13 @@
                 },
 
                 async toggleClose(id, openReportCount = 0) {
+                    if (this.submitting) return;
                     const btn = document.getElementById(`close-btn-${id}`);
                     if (!btn) return;
+                    this.submitting = true;
                     const originalText = btn.innerText;
                     btn.disabled = true;
-                    btn.innerText = '...';
+                    btn.innerText = 'Memproses...';
 
                     try {
                         const response = await fetch(`/admin/communities/${id}/toggle-close`, {
@@ -208,10 +213,13 @@
                         this.showFlash('Terjadi kesalahan jaringan.', 'error');
                     } finally {
                         btn.disabled = false;
+                        this.submitting = false;
                     }
                 },
 
                 async executeDelete() {
+                    if (this.submitting) return;
+                    this.submitting = true;
                     this.confirmOpen = false;
                     const id = this.targetId;
 
@@ -234,9 +242,13 @@
                                 setTimeout(() => row.remove(), 250);
                             }
                             this.showFlash(data.message, 'success');
+                        } else {
+                            this.showFlash(data.message || 'Gagal menghapus komunitas.', 'error');
                         }
                     } catch (err) {
                         this.showFlash('Terjadi kesalahan jaringan.', 'error');
+                    } finally {
+                        this.submitting = false;
                     }
                 },
 

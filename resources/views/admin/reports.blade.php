@@ -8,12 +8,15 @@
     @include('admin.partials.header')
 
     @php
+        $tab = $tab ?? 'reports';
         $statusFilter = $statusFilter ?? 'all';
         $typeFilter = $typeFilter ?? 'all';
+        $actionFilter = $actionFilter ?? 'all';
         $sort = $sort ?? 'latest';
         $search = $search ?? '';
         $statusCounts = $statusCounts ?? ['all' => 0, 'new' => 0, 'reviewed' => 0, 'resolved' => 0, 'dismissed' => 0];
         $typeCounts = $typeCounts ?? ['all' => 0, 'post' => 0, 'comment' => 0, 'user' => 0, 'community' => 0];
+        $actionCounts = $actionCounts ?? ['all' => 0, 'approve' => 0, 'hide' => 0, 'delete' => 0, 'dismiss' => 0];
 
         $statusTabs = [
             'all' => 'Semua',
@@ -23,13 +26,27 @@
             'dismissed' => 'Diabaikan',
         ];
 
-        $typeOptions = [
-            'all' => 'Semua Jenis',
-            'post' => 'Postingan',
-            'comment' => 'Komentar',
-            'user' => 'Pengguna',
-            'community' => 'Komunitas',
+        $actionTabs = [
+            'all' => 'Semua Aksi',
+            'approve' => 'Disetujui',
+            'hide' => 'Disembunyikan',
+            'delete' => 'Dihapus',
+            'dismiss' => 'Diabaikan',
         ];
+
+        $typeOptions = $tab === 'logs'
+            ? [
+                'all' => 'Semua Jenis',
+                'post' => 'Postingan',
+                'comment' => 'Komentar',
+            ]
+            : [
+                'all' => 'Semua Jenis',
+                'post' => 'Postingan',
+                'comment' => 'Komentar',
+                'user' => 'Pengguna',
+                'community' => 'Komunitas',
+            ];
 
         $sortOptions = [
             'latest' => 'Terbaru',
@@ -37,22 +54,31 @@
             'priority' => 'Prioritas Baru',
         ];
 
-        $buildFilterUrl = function (array $overrides = []) use ($statusFilter, $typeFilter, $sort, $search) {
+        $buildFilterUrl = function (array $overrides = []) use ($tab, $statusFilter, $typeFilter, $actionFilter, $sort, $search) {
+            $activeTab = $overrides['tab'] ?? $tab;
             $params = [
+                'tab' => $activeTab,
                 'status' => $overrides['status'] ?? $statusFilter,
                 'type' => $overrides['type'] ?? $typeFilter,
+                'action' => $overrides['action'] ?? $actionFilter,
                 'sort' => $overrides['sort'] ?? $sort,
                 'search' => $overrides['search'] ?? $search,
             ];
 
             $filtered = [];
-            if (($params['status'] ?? 'all') !== 'all') {
+            if ($activeTab !== 'reports') {
+                $filtered['tab'] = $activeTab;
+            }
+            if ($activeTab === 'reports' && ($params['status'] ?? 'all') !== 'all') {
                 $filtered['status'] = $params['status'];
+            }
+            if ($activeTab === 'logs' && ($params['action'] ?? 'all') !== 'all') {
+                $filtered['action'] = $params['action'];
             }
             if (($params['type'] ?? 'all') !== 'all') {
                 $filtered['type'] = $params['type'];
             }
-            if (($params['sort'] ?? 'latest') !== 'latest') {
+            if ($activeTab === 'reports' && ($params['sort'] ?? 'latest') !== 'latest') {
                 $filtered['sort'] = $params['sort'];
             }
             if (trim((string) ($params['search'] ?? '')) !== '') {
@@ -73,16 +99,39 @@
             <span x-text="flashMsg"></span>
         </div>
 
+        <div class="inline-flex items-center gap-1 bg-slate-200/70 p-1 rounded-2xl">
+            <a href="{{ route('admin.reports.index') }}"
+               class="px-4 py-1.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 {{ $tab === 'reports' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
+                <span>Daftar Laporan</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ ($statusCounts['new'] ?? 0) > 0 ? 'bg-rose-100 text-rose-700' : 'bg-white/60 text-slate-500' }}">
+                    {{ $statusCounts['all'] ?? 0 }}
+                </span>
+            </a>
+            <a href="{{ route('admin.reports.index', ['tab' => 'logs']) }}"
+               class="px-4 py-1.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 {{ $tab === 'logs' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
+                <span>Riwayat Moderasi</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ $tab === 'logs' ? 'bg-slate-100 text-slate-700' : 'bg-white/70 text-slate-600' }}">
+                    {{ $actionCounts['all'] ?? 0 }}
+                </span>
+            </a>
+        </div>
+
         <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
             <form method="GET" action="{{ route('admin.reports.index') }}"
                   class="flex-1 min-w-0 bg-white rounded-2xl border border-slate-200/80 px-4 py-2.5 shadow-2xs flex items-center gap-2.5">
-                @if($statusFilter !== 'all')
+                @if($tab !== 'reports')
+                    <input type="hidden" name="tab" value="{{ $tab }}">
+                @endif
+                @if($tab === 'reports' && $statusFilter !== 'all')
                     <input type="hidden" name="status" value="{{ $statusFilter }}">
+                @endif
+                @if($tab === 'logs' && $actionFilter !== 'all')
+                    <input type="hidden" name="action" value="{{ $actionFilter }}">
                 @endif
                 @if($typeFilter !== 'all')
                     <input type="hidden" name="type" value="{{ $typeFilter }}">
                 @endif
-                @if($sort !== 'latest')
+                @if($tab === 'reports' && $sort !== 'latest')
                     <input type="hidden" name="sort" value="{{ $sort }}">
                 @endif
                 <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -92,7 +141,7 @@
                 <input type="text"
                        name="search"
                        value="{{ $search }}"
-                       placeholder="Cari target, @username, pelapor, atau alasan..."
+                       placeholder="{{ $tab === 'logs' ? 'Cari target, komunitas, moderator, penulis, atau catatan...' : 'Cari target, @username, pelapor, atau alasan...' }}"
                        class="w-full min-w-0 border-0 bg-transparent p-0 text-xs text-slate-800 placeholder-slate-400 focus:ring-0 focus:outline-none">
             </form>
 
@@ -126,6 +175,7 @@
                     </div>
                 </div>
 
+                @if($tab === 'reports')
                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                     <button type="button"
                             @click="open = !open"
@@ -151,8 +201,88 @@
                         @endforeach
                     </div>
                 </div>
+                @endif
             </div>
         </div>
+
+        @if($tab === 'logs')
+            <div class="flex items-center justify-between gap-2.5 flex-wrap">
+                <div class="inline-flex items-center gap-1 bg-slate-200/70 p-1 rounded-2xl flex-wrap">
+                    @foreach($actionTabs as $actionKey => $actionLabel)
+                        @php
+                            $countVal = $actionCounts[$actionKey] ?? 0;
+                            $isActive = $actionFilter === $actionKey;
+                        @endphp
+                        <a href="{{ $buildFilterUrl(['tab' => 'logs', 'action' => $actionKey]) }}"
+                           class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 whitespace-nowrap {{ $isActive ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
+                            <span>{{ $actionLabel }}</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ $countVal === 0 ? 'bg-white/50 text-slate-400' : ($isActive ? 'bg-slate-100 text-slate-700' : 'bg-white/70 text-slate-600') }}">
+                                {{ $countVal }}
+                            </span>
+                        </a>
+                    @endforeach
+                </div>
+
+                @if($search !== '' || $actionFilter !== 'all' || $typeFilter !== 'all')
+                    <a href="{{ route('admin.reports.index', ['tab' => 'logs']) }}"
+                       class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 transition-colors shrink-0">
+                        Reset filter
+                    </a>
+                @endif
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
+                @forelse($logs as $log)
+                    @php
+                        $logActionClasses = match ($log->action) {
+                            'approve' => 'bg-emerald-50 text-emerald-700',
+                            'hide' => 'bg-amber-50 text-amber-800',
+                            'delete' => 'bg-rose-50 text-rose-700',
+                            default => 'bg-slate-100 text-slate-600',
+                        };
+                    @endphp
+                    <div class="px-5 py-4 hover:bg-slate-50/50 transition-colors">
+                        <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold {{ $logActionClasses }}">
+                                {{ $log->action_label }}
+                            </span>
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
+                                {{ $log->target_type_label }}
+                            </span>
+                            @if($log->community)
+                                <a href="{{ route('communities.moderation.index', ['community' => $log->community->name, 'tab' => 'logs']) }}"
+                                   class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 hover:bg-purple-100 transition-colors">
+                                    c/{{ $log->community->name }}
+                                </a>
+                            @endif
+                            <span class="text-[11px] text-slate-400">
+                                {{ $log->created_at?->locale('id')->diffForHumans() }} · {{ $log->created_at?->format('d M Y, H:i') }}
+                            </span>
+                        </div>
+                        <p class="text-sm font-bold text-slate-900">{{ $log->target_snapshot }}</p>
+                        @if($log->note)
+                            <p class="text-xs text-slate-600 mt-1">
+                                <span class="font-semibold text-slate-700">Catatan:</span> {{ $log->note }}
+                            </p>
+                        @endif
+                        <p class="text-[11px] text-slate-400 mt-1">
+                            Penindak: <span class="font-medium text-slate-600">{{ $log->moderator?->name ?? 'Sistem' }}</span>
+                            · Penulis konten: <span class="font-medium text-slate-600">{{ $log->targetAuthor?->name ?? 'Pengguna' }}</span>
+                        </p>
+                    </div>
+                @empty
+                    <div class="px-5 py-10 text-center text-xs text-slate-400">
+                        Belum ada riwayat tindakan moderasi yang tercatat.
+                    </div>
+                @endforelse
+            </div>
+
+            @if($logs->hasPages())
+                <div class="pt-1">
+                    {{ $logs->links() }}
+                </div>
+            @endif
+        @else
 
         <div class="flex items-center justify-between gap-2.5 flex-wrap">
             <div class="inline-flex items-center gap-1 bg-slate-200/70 p-1 rounded-2xl flex-wrap">
@@ -360,16 +490,20 @@
                                class="w-full rounded-xl border-slate-200 text-xs text-slate-800 focus:border-blue-400 focus:ring-blue-400">
                         <div class="flex items-center gap-2 flex-wrap">
                             <button type="button"
+                                    :disabled="submitting"
                                     x-show="selectedReport.targetState !== 'hidden'"
                                     @click="submitContentAction('hide')"
-                                    class="px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 rounded-xl transition-colors cursor-pointer">
-                                Sembunyikan Konten
+                                    class="px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
+                                <span x-show="!submitting">Sembunyikan Konten</span>
+                                <span x-show="submitting" style="display: none;">Memproses...</span>
                             </button>
                             <button type="button"
+                                    :disabled="submitting"
                                     x-show="selectedReport.targetState === 'hidden'"
                                     @click="submitContentAction('approve')"
-                                    class="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 rounded-xl transition-colors cursor-pointer">
-                                Tampilkan Konten Kembali
+                                    class="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
+                                <span x-show="!submitting">Tampilkan Konten Kembali</span>
+                                <span x-show="submitting" style="display: none;">Memproses...</span>
                             </button>
                         </div>
                     </div>
@@ -377,24 +511,29 @@
 
                 <div class="flex items-center justify-end gap-2 mt-6 flex-wrap">
                     <button type="button"
+                            :disabled="submitting"
                             @click="reviewModalOpen = false"
-                            class="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+                            class="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
                         Tutup
                     </button>
                     <button type="button"
+                            :disabled="submitting"
                             @click="submitReview('dismissed')"
-                            class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+                            class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
                         Abaikan
                     </button>
                     <button type="button"
+                            :disabled="submitting"
                             @click="submitReview('reviewed')"
-                            class="px-3.5 py-2 text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 rounded-xl transition-colors cursor-pointer">
+                            class="px-3.5 py-2 text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
                         Tandai Ditinjau
                     </button>
                     <button type="button"
+                            :disabled="submitting"
                             @click="submitReview('resolved')"
-                            class="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors cursor-pointer">
-                        Tandai Selesai
+                            class="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
+                        <span x-show="!submitting">Tandai Selesai</span>
+                        <span x-show="submitting" style="display: none;">Memproses...</span>
                     </button>
                 </div>
             </div>
@@ -432,18 +571,22 @@
 
                 <div class="flex items-center justify-end gap-2.5 mt-6">
                     <button type="button"
+                            :disabled="submitting"
                             @click="deleteModalOpen = false"
-                            class="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+                            class="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
                         Batal
                     </button>
                     <button type="button"
+                            :disabled="submitting"
                             @click="executeDelete()"
-                            class="px-5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors cursor-pointer">
-                        Ya, hapus
+                            class="px-5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
+                        <span x-show="!submitting">Ya, hapus</span>
+                        <span x-show="submitting" style="display: none;">Memproses...</span>
                     </button>
                 </div>
             </div>
         </div>
+        @endif
 
     </div>
 
@@ -457,6 +600,7 @@
                 deleteTarget: {},
                 deleteAlsoTarget: false,
                 deleteAlsoGroup: true,
+                submitting: false,
                 flashMsg: '',
                 flashType: 'success',
                 flashTimeout: null,
@@ -495,9 +639,10 @@
                 },
 
                 async submitContentAction(contentAction) {
+                    if (this.submitting) return;
+                    this.submitting = true;
                     const id = this.selectedReport.id;
                     const note = this.moderationNote ? this.moderationNote.trim() : null;
-                    this.reviewModalOpen = false;
 
                     try {
                         const res = await fetch(`/admin/reports/${id}/review`, {
@@ -512,6 +657,7 @@
                         const data = await res.json();
 
                         if (res.ok && data.success) {
+                            this.reviewModalOpen = false;
                             const badge = document.getElementById(`report-status-${id}`);
                             if (badge) {
                                 badge.innerText = data.status_label;
@@ -524,17 +670,22 @@
                             }
                             this.showFlash(data.message, 'success');
                         } else {
+                            this.reviewModalOpen = false;
                             this.showFlash(data.message || 'Gagal menjalankan tindakan moderasi.', 'error');
                         }
                     } catch (err) {
+                        this.reviewModalOpen = false;
                         this.showFlash('Terjadi kesalahan jaringan.', 'error');
+                    } finally {
+                        this.submitting = false;
                     }
                 },
 
                 async submitReview(status) {
+                    if (this.submitting) return;
+                    this.submitting = true;
                     const id = this.selectedReport.id;
                     const applyToGroup = (this.selectedReport.reportCount || 1) > 1;
-                    this.reviewModalOpen = false;
 
                     try {
                         const res = await fetch(`/admin/reports/${id}/review`, {
@@ -549,6 +700,7 @@
                         const data = await res.json();
 
                         if (res.ok && data.success) {
+                            this.reviewModalOpen = false;
                             const badge = document.getElementById(`report-status-${id}`);
                             if (badge) {
                                 badge.innerText = data.status_label;
@@ -556,17 +708,22 @@
                             }
                             this.showFlash(data.message, 'success');
                         } else {
+                            this.reviewModalOpen = false;
                             this.showFlash(data.message || 'Gagal memperbarui laporan.', 'error');
                         }
                     } catch (err) {
+                        this.reviewModalOpen = false;
                         this.showFlash('Terjadi kesalahan jaringan.', 'error');
+                    } finally {
+                        this.submitting = false;
                     }
                 },
 
                 async executeDelete() {
+                    if (this.submitting) return;
+                    this.submitting = true;
                     const id = this.deleteTarget.id;
                     const applyToGroup = (this.deleteTarget.reportCount || 1) > 1 && this.deleteAlsoGroup;
-                    this.deleteModalOpen = false;
 
                     try {
                         const res = await fetch(`/admin/reports/${id}`, {
@@ -584,6 +741,7 @@
                         const data = await res.json();
 
                         if (res.ok && data.success) {
+                            this.deleteModalOpen = false;
                             this.showFlash(data.message, 'success');
                             if (!applyToGroup && (this.deleteTarget.reportCount || 1) > 1 && !this.deleteAlsoTarget) {
                                 setTimeout(() => window.location.reload(), 650);
@@ -596,10 +754,14 @@
                                 }
                             }
                         } else {
+                            this.deleteModalOpen = false;
                             this.showFlash(data.message || 'Gagal menghapus laporan.', 'error');
                         }
                     } catch (err) {
+                        this.deleteModalOpen = false;
                         this.showFlash('Terjadi kesalahan jaringan.', 'error');
+                    } finally {
+                        this.submitting = false;
                     }
                 },
 

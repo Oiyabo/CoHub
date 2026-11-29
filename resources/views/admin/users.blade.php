@@ -147,7 +147,8 @@
                             @click="confirmBlock()"
                             :disabled="submitting"
                             class="px-5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-xl transition-colors cursor-pointer">
-                        Blokir
+                        <span x-show="!submitting">Blokir</span>
+                        <span x-show="submitting" style="display: none;">Memproses...</span>
                     </button>
                 </div>
             </div>
@@ -198,7 +199,7 @@
                     const originalText = btn ? btn.innerText : '';
                     if (btn) {
                         btn.disabled = true;
-                        btn.innerText = '...';
+                        btn.innerText = 'Memproses...';
                     }
 
                     try {

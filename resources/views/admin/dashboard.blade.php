@@ -38,34 +38,72 @@
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">
-            <h2 class="text-sm font-bold text-slate-900 mb-4">Aktivitas 7 hari terakhir</h2>
+            <div class="flex items-start justify-between gap-3 flex-wrap mb-4">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900">Aktivitas 7 hari terakhir</h2>
+                    <p class="text-[11px] text-slate-400 mt-0.5">{{ $activitySummary['range_label'] ?? '' }}</p>
+                </div>
+
+                <div class="flex items-center gap-2 text-[11px] flex-wrap">
+                    <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 font-semibold">
+                        {{ number_format($activitySummary['posts_7d'] ?? 0) }} postingan
+                    </span>
+                    <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                        {{ number_format($activitySummary['comments_7d'] ?? 0) }} komentar
+                    </span>
+                </div>
+            </div>
 
             @php
                 $maxTotal = max(collect($activityData)->max('total'), 1);
-                $defaultHeights = [38, 60, 34, 72, 52, 86, 48];
                 $hasAnyActivity = collect($activityData)->sum('total') > 0;
             @endphp
 
-            <div class="grid grid-cols-7 gap-3 items-end h-32 pt-2">
+            <div class="grid grid-cols-7 gap-3 items-end h-36 pt-3">
                 @foreach($activityData as $idx => $day)
                     @php
-                        $pct = $hasAnyActivity
-                            ? max(22, (int) round(($day['total'] / $maxTotal) * 100))
-                            : $defaultHeights[$idx % 7];
-                        $isPeak = $idx === $peakIndex;
+                        $total = (int) ($day['total'] ?? 0);
+                        $pct = ($hasAnyActivity && $total > 0)
+                            ? max(14, (int) round(($total / $maxTotal) * 100))
+                            : 0;
+                        $isPeak = $total > 0 && $idx === $peakIndex;
+                        $isToday = (bool) ($day['is_today'] ?? false);
                     @endphp
-                    <div class="h-full flex flex-col justify-end group" title="{{ $day['date'] }}: {{ $day['posts'] }} postingan, {{ $day['comments'] }} komentar">
-                        <div class="w-full rounded-xl transition-all {{ $isPeak ? 'bg-blue-600' : 'bg-blue-200/75 group-hover:bg-blue-300' }}"
-                             style="height: {{ $pct }}%;"></div>
+                    <div class="h-full flex flex-col justify-end items-center gap-1.5 group"
+                         title="{{ $day['date'] }}: {{ $day['posts'] }} postingan, {{ $day['comments'] }} komentar">
+                        <span class="text-[10px] font-bold {{ $total > 0 ? ($isPeak ? 'text-blue-600' : 'text-slate-600') : 'text-slate-300' }}">
+                            {{ $total }}
+                        </span>
+                        <div class="w-full flex-1 flex items-end">
+                            @if($total > 0)
+                                <div class="w-full rounded-xl transition-all {{ $isPeak ? 'bg-blue-600' : 'bg-blue-200/80 group-hover:bg-blue-300' }} {{ $isToday ? 'ring-2 ring-blue-400/50' : '' }}"
+                                     style="height: {{ $pct }}%;"></div>
+                            @else
+                                <div class="w-full h-1.5 rounded-full bg-slate-200/80"></div>
+                            @endif
+                        </div>
                     </div>
                 @endforeach
             </div>
 
             <div class="grid grid-cols-7 gap-3 mt-2 text-center">
                 @foreach($activityData as $day)
-                    <span class="text-[10px] text-slate-400">{{ $day['date'] }}</span>
+                    <div class="leading-tight">
+                        <span class="text-[10px] {{ ($day['is_today'] ?? false) ? 'font-bold text-blue-600' : 'text-slate-400' }} block">
+                            {{ $day['date'] }}
+                        </span>
+                        @if($day['is_today'] ?? false)
+                            <span class="text-[9px] font-semibold text-blue-500">Hari ini</span>
+                        @endif
+                    </div>
                 @endforeach
             </div>
+
+            @if(!$hasAnyActivity)
+                <p class="text-[11px] text-slate-400 text-center mt-3">
+                    Belum ada aktivitas postingan atau komentar dalam 7 hari terakhir.
+                </p>
+            @endif
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">

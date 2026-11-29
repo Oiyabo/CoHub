@@ -929,4 +929,478 @@ class ModerationTest extends TestCase
 
         $this->assertSame('hidden', $generalPost->fresh()->status);
     }
+
+    public function test_non_member_sees_report_triggers_and_can_report_public_targets_but_not_private_community_content(): void
+    {
+        $creator = User::factory()->create(['username' => 'creatorpublik']);
+        $nonMember = User::factory()->create(['username' => 'nonmemberpelapor']);
+
+        $publicCommunity = $this->createCommunityWithModerator($creator, null, 'komunitas-publik-lapor');
+        $privateCommunity = $this->createCommunityWithModerator($creator, null, 'komunitas-privat-lapor');
+        $privateCommunity->update(['is_private' => true]);
+
+        $publicPost = Post::create([
+            'user_id' => $creator->id,
+            'community_id' => $publicCommunity->id,
+            'title' => 'Diskusi Publik Terbuka',
+            'content' => 'Konten komunitas publik yang dapat dilihat dan dilaporkan.',
+            'status' => 'published',
+        ]);
+
+        $publicComment = Comment::create([
+            'post_id' => $publicPost->id,
+            'user_id' => $creator->id,
+            'content' => 'Komentar pada postingan komunitas publik.',
+        ]);
+
+        $privatePost = Post::create([
+            'user_id' => $creator->id,
+            'community_id' => $privateCommunity->id,
+            'title' => 'Rahasia Komunitas Privat',
+            'content' => 'Konten internal hanya untuk anggota.',
+            'status' => 'published',
+        ]);
+
+        $privateComment = Comment::create([
+            'post_id' => $privatePost->id,
+            'user_id' => $creator->id,
+            'content' => 'Komentar internal privat.',
+        ]);
+
+        $this->actingAs($nonMember)
+            ->get(route('communities.show', $publicCommunity->name))
+            ->assertOk()
+            ->assertSee('Laporkan')
+            ->assertSee('open-report', false);
+
+        $this->actingAs($nonMember)
+            ->get(route('posts.show', $publicPost))
+            ->assertOk()
+            ->assertSee('Laporkan postingan')
+            ->assertSee('open-report', false);
+
+        $this->actingAs($nonMember)
+            ->get(route('profile.show', $creator->username))
+            ->assertOk()
+            ->assertSee('Laporkan pengguna')
+            ->assertSee('open-report', false);
+
+        $this->actingAs($nonMember)
+            ->get(route('search.index', ['q' => 'Diskusi Publik']))
+            ->assertOk()
+            ->assertSee('Laporkan');
+
+        $this->actingAs($nonMember)
+            ->get(route('communities.show', $privateCommunity->name))
+            ->assertOk()
+            ->assertDontSee($privatePost->title);
+
+        $this->actingAs($nonMember)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => $publicPost->id,
+                'reason' => 'Konten melanggar aturan komunitas.',
+            ])
+            ->assertCreated();
+
+        $this->actingAs($nonMember)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'comment',
+                'reportable_id' => $publicComment->id,
+                'reason' => 'Komentar kasar terhadap pengguna.',
+            ])
+            ->assertCreated();
+
+        $this->actingAs($nonMember)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'community',
+                'reportable_id' => $publicCommunity->id,
+                'reason' => 'Komunitas menyebarkan spam.',
+            ])
+            ->assertCreated();
+
+        $this->actingAs($nonMember)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'user',
+                'reportable_id' => $creator->id,
+                'reason' => 'Akun melakukan pelanggaran berulang.',
+            ])
+            ->assertCreated();
+
+        $this->actingAs($nonMember)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => $privatePost->id,
+                'reason' => 'Mencoba melaporkan konten privat.',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($nonMember)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'comment',
+                'reportable_id' => $privateComment->id,
+                'reason' => 'Mencoba melaporkan komentar privat.',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('reports', 4);
+    }
+
+    public function test_report_validation_checks_target_existence_prevents_self_report_and_enforces_duplicate_rules(): void
+    {
+        $owner = User::factory()->create();
+        $reporter = User::factory()->create();
+        $community = $this->createCommunityWithModerator($owner, null, 'komunitas-validasi-lapor');
+
+        $publishedPost = Post::create([
+            'user_id' => $owner->id,
+            'community_id' => $community->id,
+            'title' => 'Postingan Terbit',
+            'content' => 'Konten aktif untuk uji validasi.',
+            'status' => 'published',
+        ]);
+
+        $draftPost = Post::create([
+            'user_id' => $owner->id,
+            'community_id' => $community->id,
+            'title' => 'Draft Pribadi',
+            'content' => 'Belum dipublikasikan.',
+            'status' => 'draft',
+        ]);
+
+        $hiddenPost = Post::create([
+            'user_id' => $owner->id,
+            'community_id' => $community->id,
+            'title' => 'Postingan Disembunyikan',
+            'content' => 'Sudah disembunyikan moderator.',
+            'status' => 'hidden',
+        ]);
+
+        $hiddenComment = Comment::create([
+            'post_id' => $publishedPost->id,
+            'user_id' => $owner->id,
+            'content' => 'Komentar disembunyikan.',
+        ]);
+        $hiddenComment->forceFill(['is_hidden' => true])->save();
+
+        $deletedComment = Comment::create([
+            'post_id' => $publishedPost->id,
+            'user_id' => $owner->id,
+            'content' => 'Komentar terhapus.',
+        ]);
+        $deletedComment->forceFill(['deleted_at' => now()])->save();
+
+        $this->actingAs($reporter)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => 999999,
+                'reason' => 'Target tidak ada.',
+            ])
+            ->assertNotFound();
+
+        $this->actingAs($reporter)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'comment',
+                'reportable_id' => $deletedComment->id,
+                'reason' => 'Komentar sudah dihapus.',
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($reporter)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => $draftPost->id,
+                'reason' => 'Draft tidak boleh bisa dilaporkan.',
+            ])
+            ->assertNotFound();
+
+        $this->actingAs($reporter)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => $hiddenPost->id,
+                'reason' => 'Konten sudah tersembunyi.',
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($reporter)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'comment',
+                'reportable_id' => $hiddenComment->id,
+                'reason' => 'Komentar sudah tersembunyi.',
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($reporter)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => $publishedPost->id,
+                'reason' => '  ab  ',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['reason']);
+
+        $this->actingAs($owner)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => $publishedPost->id,
+                'reason' => 'Melaporkan postingan sendiri.',
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($owner)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'community',
+                'reportable_id' => $community->id,
+                'reason' => 'Melaporkan komunitas sendiri.',
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($owner)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'user',
+                'reportable_id' => $owner->id,
+                'reason' => 'Melaporkan akun sendiri.',
+            ])
+            ->assertStatus(422);
+
+        $firstResponse = $this->actingAs($reporter)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => $publishedPost->id,
+                'reason' => '  Pelanggaran pertama.  ',
+            ])
+            ->assertCreated();
+
+        $reportId = $firstResponse->json('report.id');
+        $this->assertDatabaseHas('reports', [
+            'id' => $reportId,
+            'reason' => 'Pelanggaran pertama.',
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($reporter)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => $publishedPost->id,
+                'reason' => 'Duplikat saat status new.',
+            ])
+            ->assertStatus(422);
+
+        Report::where('id', $reportId)->update(['status' => 'reviewed']);
+
+        $this->actingAs($reporter)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => $publishedPost->id,
+                'reason' => 'Duplikat saat status reviewed.',
+            ])
+            ->assertStatus(422);
+
+        Report::where('id', $reportId)->update(['status' => 'resolved']);
+
+        $this->actingAs($reporter)
+            ->postJson(route('reports.store'), [
+                'reportable_type' => 'post',
+                'reportable_id' => $publishedPost->id,
+                'reason' => 'Laporan ulang setelah selesai.',
+            ])
+            ->assertCreated();
+    }
+
+    public function test_admin_moderation_logs_tab_aggregates_all_communities_and_enforces_moderator_boundaries(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $modA = User::factory()->create();
+        $modB = User::factory()->create();
+        $author = User::factory()->create();
+        $reporter = User::factory()->create();
+
+        $communityA = $this->createCommunityWithModerator(User::factory()->create(), $modA, 'komunitas-log-global-a');
+        $communityB = $this->createCommunityWithModerator(User::factory()->create(), $modB, 'komunitas-log-global-b');
+
+        $postA = Post::create([
+            'user_id' => $author->id,
+            'community_id' => $communityA->id,
+            'title' => 'Postingan Komunitas Alpha Global',
+            'content' => 'Konten Alpha.',
+            'status' => 'published',
+        ]);
+
+        $postB = Post::create([
+            'user_id' => $author->id,
+            'community_id' => $communityB->id,
+            'title' => 'Postingan Komunitas Beta Global',
+            'content' => 'Konten Beta.',
+            'status' => 'published',
+        ]);
+
+        $reportA = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'post',
+            'reportable_id' => $postA->id,
+            'reason' => 'Spam Alpha.',
+            'status' => 'new',
+        ]);
+
+        $reportB = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'post',
+            'reportable_id' => $postB->id,
+            'reason' => 'Spam Beta.',
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($modA)
+            ->postJson(route('communities.moderation.action', ['community' => $communityA->name, 'report' => $reportA->id]), [
+                'action' => 'hide',
+                'note' => 'Disembunyikan moderator Alpha',
+            ])
+            ->assertOk();
+
+        $this->actingAs($modB)
+            ->postJson(route('communities.moderation.action', ['community' => $communityB->name, 'report' => $reportB->id]), [
+                'action' => 'dismiss',
+                'note' => 'Diabaikan moderator Beta',
+            ])
+            ->assertOk();
+
+        $this->actingAs($modA)->get(route('admin.reports.index'))->assertForbidden();
+        $this->actingAs($modA)->get(route('admin.reports.index', ['tab' => 'logs']))->assertForbidden();
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.index', ['tab' => 'logs']))
+            ->assertOk()
+            ->assertSee('Postingan Komunitas Alpha Global')
+            ->assertSee('Postingan Komunitas Beta Global');
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.index', ['tab' => 'logs', 'action' => 'hide', 'type' => 'post', 'search' => $communityA->name]))
+            ->assertOk()
+            ->assertSee('Postingan Komunitas Alpha Global')
+            ->assertDontSee('Postingan Komunitas Beta Global');
+    }
+
+    public function test_moderation_notification_deletion_and_loading_markup_regression(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $moderator = User::factory()->create();
+        $author = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $reporter = User::factory()->create();
+
+        $community = $this->createCommunityWithModerator(User::factory()->create(), $moderator, 'komunitas-notif-hapus');
+
+        $post = Post::create([
+            'user_id' => $author->id,
+            'community_id' => $community->id,
+            'title' => 'Postingan Untuk Notifikasi Hapus',
+            'content' => 'Konten uji hapus notifikasi.',
+            'status' => 'published',
+        ]);
+
+        $report = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'post',
+            'reportable_id' => $post->id,
+            'reason' => 'Konten bermasalah.',
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($moderator)
+            ->postJson(route('communities.moderation.action', ['community' => $community->name, 'report' => $report->id]), [
+                'action' => 'hide',
+                'note' => 'Pelanggaran aturan.',
+            ])
+            ->assertOk();
+
+        $authorNotif = $author->fresh()->notifications()->first();
+        $this->assertNotNull($authorNotif);
+
+        $forbiddenDelete = $this->actingAs($otherUser)
+            ->deleteJson(route('notifications.destroy', $authorNotif->id));
+        $this->assertContains($forbiddenDelete->status(), [403, 404]);
+        $this->assertDatabaseHas('notifications', ['id' => $authorNotif->id]);
+
+        $this->actingAs($author)
+            ->delete(route('notifications.destroy', $authorNotif->id))
+            ->assertRedirect();
+        $this->assertDatabaseHas('notifications', ['id' => $authorNotif->id]);
+
+        $authorNotif->markAsRead();
+
+        $this->actingAs($author)
+            ->delete(route('notifications.destroy', $authorNotif->id))
+            ->assertRedirect();
+        $this->assertDatabaseMissing('notifications', ['id' => $authorNotif->id]);
+
+        \App\Notifications\ModerationNotification::sendToUser(
+            actor: $moderator,
+            actionType: 'content_hidden',
+            recipient: $author,
+            community: $community,
+            extra: ['content_title' => 'Notifikasi Dibaca']
+        );
+        \App\Notifications\ModerationNotification::sendToUser(
+            actor: $moderator,
+            actionType: 'content_approved',
+            recipient: $author,
+            community: $community,
+            extra: ['content_title' => 'Notifikasi Belum Dibaca']
+        );
+        \App\Notifications\ModerationNotification::sendToUser(
+            actor: $moderator,
+            actionType: 'content_hidden',
+            recipient: $otherUser,
+            community: $community,
+            extra: ['content_title' => 'Notifikasi Pengguna Lain']
+        );
+
+        $authorNotifs = $author->fresh()->notifications;
+        $this->assertCount(2, $authorNotifs);
+        $readNotif = $authorNotifs->firstWhere(fn ($n) => ($n->data['action_type'] ?? null) === 'content_hidden');
+        $unreadNotif = $authorNotifs->firstWhere(fn ($n) => ($n->data['action_type'] ?? null) === 'content_approved');
+        $this->assertNotNull($readNotif);
+        $this->assertNotNull($unreadNotif);
+        $readNotif->markAsRead();
+
+        $otherNotif = $otherUser->fresh()->notifications()->firstOrFail();
+        $otherNotif->markAsRead();
+
+        $this->actingAs($author)
+            ->delete(route('notifications.destroy-all-read'))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('notifications', ['id' => $readNotif->id]);
+        $this->assertDatabaseHas('notifications', ['id' => $unreadNotif->id]);
+        $this->assertDatabaseHas('notifications', ['id' => $otherNotif->id]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.index'))
+            ->assertOk()
+            ->assertSee(':disabled="submitting"', false)
+            ->assertSee('Memproses...');
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertSee(':disabled="submitting"', false)
+            ->assertSee('Memproses...');
+
+        $this->actingAs($admin)
+            ->get(route('admin.communities.index'))
+            ->assertOk()
+            ->assertSee(':disabled="submitting"', false)
+            ->assertSee('Memproses...');
+
+        $this->actingAs($moderator)
+            ->get(route('communities.moderation.index', $community->name))
+            ->assertOk()
+            ->assertSee(':disabled="submitting"', false);
+
+        $this->actingAs($reporter)
+            ->get(route('communities.show', $community->name))
+            ->assertOk()
+            ->assertSee(':disabled="submitting || reason.trim().length < 3"', false)
+            ->assertSee('Mengirim...');
+    }
 }

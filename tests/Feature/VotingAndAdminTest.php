@@ -134,8 +134,8 @@ class VotingAndAdminTest extends TestCase
         $this->actingAs($user)->get(route('admin.dashboard'))->assertForbidden();
         $this->actingAs($user)->get(route('admin.users.index'))->assertForbidden();
         $this->actingAs($user)->get(route('admin.reports.index'))->assertForbidden();
-        $this->actingAs($user)->get(route('admin.roles.index'))->assertForbidden();
-        $this->actingAs($user)->postJson(route('admin.users.update-role', $other), ['role' => 'admin'])->assertForbidden();
+        $this->actingAs($user)->get('/admin/roles')->assertNotFound();
+        $this->actingAs($user)->postJson("/admin/users/{$other->id}/role", ['role' => 'admin'])->assertNotFound();
         $this->actingAs($user)->postJson(route('admin.users.toggle-block', $other))->assertForbidden();
     }
 
@@ -153,12 +153,14 @@ class VotingAndAdminTest extends TestCase
             ->assertOk()
             ->assertSee('Dashboard Admin')
             ->assertSee('Kewenangan Admin')
-            ->assertSee('Aktivitas 7 hari terakhir');
+            ->assertSee('Aktivitas 7 hari terakhir')
+            ->assertDontSee('Hak Akses');
 
-        $this->actingAs($admin)->get(route('admin.users.index'))->assertOk()->assertSee('Cari pengguna');
+        $this->actingAs($admin)->get(route('admin.users.index'))->assertOk()->assertSee('Cari pengguna')->assertDontSee('Hak Akses');
         $this->actingAs($admin)->get(route('admin.communities.index'))->assertOk()->assertSee('Komunitas');
         $this->actingAs($admin)->get(route('admin.reports.index'))->assertOk()->assertSee('Laporan');
-        $this->actingAs($admin)->get(route('admin.roles.index'))->assertOk()->assertSee('1. ADMIN')->assertSee('2. MODERATOR');
+        $this->actingAs($admin)->get(route('admin.reports.index', ['tab' => 'logs']))->assertOk()->assertSee('Riwayat Moderasi');
+        $this->actingAs($admin)->get('/admin/roles')->assertNotFound();
     }
 
     public function test_admin_can_block_with_reason_hide_posts_restore_and_blocked_user_cannot_login(): void
@@ -202,29 +204,51 @@ class VotingAndAdminTest extends TestCase
         $this->actingAs($admin)->get(route('dashboard'))->assertSee($post->title);
     }
 
-    public function test_role_change_respects_authority_boundaries(): void
+    public function test_role_promotion_endpoints_are_removed_and_make_admin_cli_works_securely(): void
     {
+        $this->post(route('register'), [
+            'name' => 'Pendaftar Biasa',
+            'email' => 'pendaftar@cohub.test',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'role' => 'admin',
+        ])->assertRedirect();
+
+        $registered = User::where('email', 'pendaftar@cohub.test')->firstOrFail();
+        $this->assertSame('user', $registered->role);
+
+        $this->actingAs($registered)->patch(route('profile.update'), [
+            'name' => 'Pendaftar Biasa',
+            'username' => $registered->username,
+            'email' => 'pendaftar@cohub.test',
+            'role' => 'admin',
+        ])->assertRedirect();
+
+        $this->assertSame('user', $registered->fresh()->role);
+
         $admin = User::factory()->create(['role' => 'admin']);
         $user = User::factory()->create(['role' => 'user']);
         $blockedUser = User::factory()->create(['role' => 'user', 'is_blocked' => true]);
 
-        $this->actingAs($admin)
-            ->postJson(route('admin.users.update-role', $admin), ['role' => 'user'])
-            ->assertStatus(403);
+        $this->actingAs($admin)->get('/admin/roles')->assertNotFound();
+        $this->actingAs($admin)->postJson("/admin/users/{$user->id}/role", ['role' => 'admin'])->assertNotFound();
 
-        $this->actingAs($admin)
-            ->postJson(route('admin.users.update-role', $blockedUser), ['role' => 'admin'])
-            ->assertStatus(422);
+        $this->artisan('make:admin', [
+            '--name' => 'Admin CLI',
+            '--email' => 'cliadmin@cohub.test',
+            '--password' => 'SecretPass123!',
+        ])->assertExitCode(0);
 
-        $this->actingAs($admin)
-            ->postJson(route('admin.users.update-role', $user), ['role' => 'admin'])
-            ->assertOk()
-            ->assertJson(['success' => true, 'role' => 'admin']);
+        $cliAdmin = User::where('email', 'cliadmin@cohub.test')->first();
+        $this->assertNotNull($cliAdmin);
+        $this->assertSame('admin', $cliAdmin->role);
+        $this->assertNotEmpty($cliAdmin->username);
 
-        $this->actingAs($admin)
-            ->postJson(route('admin.users.update-role', $user), ['role' => 'user'])
-            ->assertOk()
-            ->assertJson(['success' => true, 'role' => 'user']);
+        $this->artisan('make:admin', [
+            '--email' => $blockedUser->email,
+        ])->assertExitCode(1);
+
+        $this->assertSame('user', $blockedUser->fresh()->role);
     }
 
     public function test_admin_can_close_reopen_and_delete_community_and_closed_blocks_posts_and_comments(): void
@@ -615,6 +639,7 @@ class VotingAndAdminTest extends TestCase
             'status' => 'published',
         ]);
 
+        Schema::dropIfExists('moderation_logs');
         Schema::dropIfExists('reports');
         Schema::table('communities', function (Blueprint $table) {
             $table->dropColumn('is_closed');
@@ -634,6 +659,124 @@ class VotingAndAdminTest extends TestCase
         $this->actingAs($admin)->get(route('admin.users.index'))->assertOk();
         $this->actingAs($admin)->get(route('admin.communities.index'))->assertOk();
         $this->actingAs($admin)->get(route('admin.reports.index'))->assertOk();
-        $this->actingAs($admin)->get(route('admin.roles.index'))->assertOk();
+        $this->actingAs($admin)->get(route('admin.reports.index', ['tab' => 'logs']))->assertOk();
+    }
+
+    public function test_admin_dashboard_7_day_activity_chart_shows_accurate_range_and_live_data(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $member = User::factory()->create(['role' => 'user']);
+        $community = $this->createCommunity($member, 'komunitas-grafik');
+
+        $tz = config('app.timezone', 'UTC');
+        $todayStart = now($tz)->startOfDay();
+        $expectedRange = $todayStart->copy()->subDays(6)->format('d M Y') . ' - ' . $todayStart->format('d M Y');
+
+        $emptyResponse = $this->actingAs($admin)->get(route('admin.dashboard'));
+        $emptyResponse->assertOk()
+            ->assertSee('0 postingan')
+            ->assertSee('0 komentar')
+            ->assertSee('Hari ini')
+            ->assertSee('Belum ada aktivitas postingan atau komentar dalam 7 hari terakhir.');
+
+        $emptySeries = $emptyResponse->viewData('activityData');
+        $emptySummary = $emptyResponse->viewData('activitySummary');
+        $this->assertCount(7, $emptySeries);
+        $this->assertTrue($emptySeries[6]['is_today']);
+        $this->assertSame(0, $emptySeries[6]['total']);
+        $this->assertSame(0, $emptySummary['total_7d']);
+        $this->assertSame($expectedRange, $emptySummary['range_label']);
+        $this->assertNull($emptyResponse->viewData('peakIndex'));
+
+        $todayPost1 = Post::create([
+            'user_id' => $member->id,
+            'community_id' => $community->id,
+            'title' => 'Postingan Hari Ini 1',
+            'content' => 'Konten pertama hari ini.',
+            'status' => 'published',
+        ]);
+        $todayPost1->forceFill([
+            'created_at' => $todayStart->copy()->addHour()->utc(),
+            'updated_at' => $todayStart->copy()->addHour()->utc(),
+        ])->save();
+
+        $todayPost2 = Post::create([
+            'user_id' => $member->id,
+            'community_id' => $community->id,
+            'title' => 'Postingan Hari Ini 2',
+            'content' => 'Konten kedua hari ini.',
+            'status' => 'published',
+        ]);
+        $todayPost2->forceFill([
+            'created_at' => $todayStart->copy()->addHours(2)->utc(),
+            'updated_at' => $todayStart->copy()->addHours(2)->utc(),
+        ])->save();
+
+        $threeDaysAgoPost = Post::create([
+            'user_id' => $member->id,
+            'community_id' => $community->id,
+            'title' => 'Postingan Tiga Hari Lalu',
+            'content' => 'Konten tiga hari lalu.',
+            'status' => 'published',
+        ]);
+        $threeDaysAgoPost->forceFill([
+            'created_at' => $todayStart->copy()->subDays(3)->addHours(4)->utc(),
+            'updated_at' => $todayStart->copy()->subDays(3)->addHours(4)->utc(),
+        ])->save();
+
+        $oldPost = Post::create([
+            'user_id' => $member->id,
+            'community_id' => $community->id,
+            'title' => 'Postingan Lama',
+            'content' => 'Di luar jendela 7 hari.',
+            'status' => 'published',
+        ]);
+        $oldPost->forceFill([
+            'created_at' => $todayStart->copy()->subDays(10)->utc(),
+            'updated_at' => $todayStart->copy()->subDays(10)->utc(),
+        ])->save();
+
+        $activeComment = \App\Models\Comment::create([
+            'post_id' => $todayPost1->id,
+            'user_id' => $member->id,
+            'content' => 'Komentar aktif hari ini.',
+        ]);
+        $activeComment->forceFill([
+            'created_at' => $todayStart->copy()->addHours(3)->utc(),
+            'updated_at' => $todayStart->copy()->addHours(3)->utc(),
+        ])->save();
+
+        $deletedComment = \App\Models\Comment::create([
+            'post_id' => $todayPost1->id,
+            'user_id' => $member->id,
+            'content' => 'Komentar yang dihapus.',
+        ]);
+        $deletedComment->forceFill([
+            'created_at' => $todayStart->copy()->addHours(3)->utc(),
+            'deleted_at' => now(),
+        ])->save();
+
+        $liveResponse = $this->actingAs($admin)->get(route('admin.dashboard'));
+        $liveResponse->assertOk()
+            ->assertSee('3 postingan')
+            ->assertSee('1 komentar')
+            ->assertSee('+2 hari ini')
+            ->assertDontSee('Belum ada aktivitas postingan atau komentar dalam 7 hari terakhir.');
+
+        $series = $liveResponse->viewData('activityData');
+        $summary = $liveResponse->viewData('activitySummary');
+        $stats = $liveResponse->viewData('stats');
+
+        $this->assertSame(1, $series[3]['posts']);
+        $this->assertSame(0, $series[3]['comments']);
+        $this->assertSame(2, $series[6]['posts']);
+        $this->assertSame(1, $series[6]['comments']);
+        $this->assertSame(3, $series[6]['total']);
+        $this->assertSame(3, $summary['posts_7d']);
+        $this->assertSame(1, $summary['comments_7d']);
+        $this->assertSame(4, $summary['total_7d']);
+        $this->assertSame(6, $liveResponse->viewData('peakIndex'));
+        $this->assertSame(2, $stats['posts_today']);
+        $this->assertSame(1, $stats['total_comments']);
     }
 }

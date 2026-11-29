@@ -2,7 +2,7 @@
     <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">
         <h3 class="text-sm font-bold text-slate-900">Kewenangan Admin</h3>
         <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
-            Blokir akun, tutup atau hapus komunitas, dan kelola hak akses lanjutan.
+            Blokir akun pelanggar, tutup atau hapus komunitas, tinjau laporan, dan pantau riwayat moderasi.
         </p>
     </div>
 
