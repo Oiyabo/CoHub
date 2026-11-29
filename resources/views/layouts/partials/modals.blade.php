@@ -21,7 +21,7 @@
 
         <form action="{{ route('posts.store') }}" method="POST" enctype="multipart/form-data" class="mt-4 space-y-4 overflow-y-auto flex-1 pr-1 overscroll-contain"
               x-data="{ content: @js(old('content', '')), ...postImageUpload() }"
-              x-init="{{ $errors->hasAny(['community_id', 'title', 'content', 'image']) ? 'createPostOpen = true' : '' }}">
+              x-init="{{ $errors->hasAny(['community_id', 'title', 'content', 'images', 'images.0']) ? 'createPostOpen = true' : '' }}">
             @csrf
 
             @php
@@ -108,39 +108,62 @@
             </div>
 
             <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Gambar (Opsional)</label>
-                <input type="file" name="image" x-ref="file"
-                       accept="image/png,image/jpeg,image/webp" class="sr-only"
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Gambar (Opsional)
+                </label>
+
+                <input type="file" name="images[]" x-ref="file"
+                       accept="image/png,image/jpeg,image/webp"
+                       multiple class="sr-only"
                        @change="pick($event)">
 
-                <div x-show="!preview"
+                <div x-show="images.length < 5"
                      @click="$refs.file.click()"
                      @dragover.prevent="isDragging = true"
                      @dragenter.prevent="isDragging = true"
                      @dragleave.prevent="isDragging = false"
                      @drop.prevent="drop($event)"
-                     :class="isDragging ? 'border-blue-500 bg-blue-50/70 ring-2 ring-blue-300/40' : 'border-slate-200 hover:border-blue-400 bg-slate-50 hover:bg-blue-50/20'"
+                     :class="isDragging
+                         ? 'border-blue-500 bg-blue-50/70 ring-2 ring-blue-300/40'
+                         : 'border-slate-200 hover:border-blue-400 bg-slate-50 hover:bg-blue-50/20'"
                      class="border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-all">
                     <div class="pointer-events-none flex items-center justify-center gap-2">
                         <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
                         </svg>
-                        <span class="text-xs font-semibold text-slate-700">Pilih gambar atau seret ke sini</span>
-                        <span class="text-[11px] text-slate-400">(PNG, JPG, WEBP, maks 2 MB)</span>
+                        <span class="text-xs font-semibold text-slate-700">
+                            Pilih beberapa gambar atau seret ke sini
+                        </span>
+                        <span class="text-[11px] text-slate-400">
+                            (PNG, JPG, WEBP, maks 2 MB/file)
+                        </span>
                     </div>
                 </div>
 
-                <div x-show="preview" class="relative mt-2 inline-block" style="display: none;">
-                    <img :src="preview" alt="Pratinjau gambar" class="max-h-48 rounded-xl border border-slate-200 object-cover">
-                    <button type="button" @click="clear()" aria-label="Hapus gambar"
-                            class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-slate-800 text-white text-xs flex items-center justify-center hover:bg-red-600 transition-colors">
-                        &times;
-                    </button>
+                <p class="text-[10px] text-slate-400 mt-1"
+                   x-text="images.length + ' / 5 gambar dipilih'"></p>
+
+                <div class="grid grid-cols-3 gap-2 mt-3">
+                    <template x-for="(item, index) in images" :key="item.url">
+                        <div class="relative">
+                            <img :src="item.url" alt="Pratinjau gambar"
+                                 class="w-full h-24 object-cover rounded-xl border border-slate-200">
+                            <button type="button" @click="removeImage(index)"
+                                    aria-label="Hapus gambar"
+                                    class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-slate-800 text-white text-xs flex items-center justify-center hover:bg-red-600 transition-colors">
+                                &times;
+                            </button>
+                        </div>
+                    </template>
                 </div>
 
-                <p class="text-[11px] text-red-600 font-medium mt-1" x-show="error" x-text="error" style="display: none;"></p>
+                <p class="text-[11px] text-red-600 font-medium mt-1"
+                   x-show="error" x-text="error" style="display: none;"></p>
 
-                @error('image')
+                @error('images')
+                    <p class="text-[11px] text-red-600 mt-1">{{ $message }}</p>
+                @enderror
+                @error('images.0')
                     <p class="text-[11px] text-red-600 mt-1">{{ $message }}</p>
                 @enderror
             </div>
@@ -398,58 +421,69 @@
 <script>
     function postImageUpload() {
         const MAX_BYTES = 2 * 1024 * 1024;
-        const ALLOWED = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+        const MAX_IMAGES = 5;
+        const ALLOWED = ['image/png', 'image/jpeg', 'image/webp'];
 
         return {
-            preview: null,
+            images: [],
             error: '',
             isDragging: false,
-            process(file) {
+
+            processFiles(files) {
                 this.error = '';
-                if (!file) { this.clear(); return; }
 
-                if (!ALLOWED.includes(file.type)) {
-                    this.clear();
-                    this.error = 'Format harus PNG, JPG, atau WEBP.';
-                    return;
+                for (const file of Array.from(files || [])) {
+                    if (this.images.length >= MAX_IMAGES) {
+                        this.error = 'Maksimal 5 gambar dalam satu postingan.';
+                        break;
+                    }
+
+                    if (!ALLOWED.includes(file.type)) {
+                        this.error = 'Format gambar harus PNG, JPG, atau WEBP.';
+                        continue;
+                    }
+
+                    if (file.size > MAX_BYTES) {
+                        this.error = 'Ukuran setiap gambar maksimal 2 MB.';
+                        continue;
+                    }
+
+                    this.images.push({
+                        file: file,
+                        url: URL.createObjectURL(file)
+                    });
                 }
 
-                if (file.size > MAX_BYTES) {
-                    this.clear();
-                    this.error = 'Ukuran gambar maksimal 2 MB.';
-                    return;
-                }
-
-                if (this.preview) URL.revokeObjectURL(this.preview);
-                this.preview = URL.createObjectURL(file);
+                this.syncFiles();
             },
+
+            syncFiles() {
+                const dataTransfer = new DataTransfer();
+
+                this.images.forEach(item => {
+                    dataTransfer.items.add(item.file);
+                });
+
+                if (this.$refs.file) {
+                    this.$refs.file.files = dataTransfer.files;
+                }
+            },
+
             pick(event) {
-                const file = event.target.files?.[0];
-                this.process(file);
+                this.processFiles(event.target.files);
             },
+
             drop(event) {
                 this.isDragging = false;
-                const files = event.dataTransfer?.files;
-                if (files && files.length > 0) {
-                    const file = files[0];
-                    this.process(file);
-                    if (this.$refs.file) {
-                        try {
-                            const dt = new DataTransfer();
-                            dt.items.add(file);
-                            this.$refs.file.files = dt.files;
-                        } catch (e) {
-                            this.$refs.file.files = files;
-                        }
-                    }
-                }
+                this.processFiles(event.dataTransfer.files);
             },
-            clear() {
-                if (this.preview) URL.revokeObjectURL(this.preview);
-                this.preview = null;
+
+            removeImage(index) {
+                URL.revokeObjectURL(this.images[index].url);
+                this.images.splice(index, 1);
+                this.syncFiles();
                 this.error = '';
-                if (this.$refs.file) this.$refs.file.value = '';
-            },
+            }
         };
     }
 </script>

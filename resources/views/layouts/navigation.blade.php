@@ -252,29 +252,11 @@
 
                             <a href="{{ route('saved.index') }}"
                                 class="flex items-center gap-2 px-4 py-2.5 text-slate-700 hover:bg-slate-50 transition-colors">
-
-                                <svg class="w-4 h-4"
-                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M6 4.75A1.75 1.75 0 017.75 3h8.5A1.75 1.75 0 0118 4.75V21l-6-3.5L6 21V4.75Z">
-                                    </path>
-                                </svg>
-
                                 Tersimpan
                             </a>
 
                             <a href="{{ route('posts.drafts') }}"
                                 class="flex items-center gap-2 px-4 py-2.5 text-slate-700 hover:bg-slate-50 transition-colors">
-
-                                <svg class="w-4 h-4"
-                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M7 3h7l5 5v13H5V3h2zm7 0v5h5M8 13h8M8 17h8">
-                                    </path>
-                                </svg>
-
                                 Draft
                             </a>
 
