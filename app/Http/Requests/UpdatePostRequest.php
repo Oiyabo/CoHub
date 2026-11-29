@@ -11,40 +11,47 @@ class UpdatePostRequest extends FormRequest
         return $this->user()?->can('update', $this->route('post')) ?? false;
     }
 
-    /**
-     * Komunitas tidak bisa dipindah setelah post dibuat.
-     *
-     * @return array<string, array<int, string>>
-     */
     public function rules(): array
     {
         return [
             'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string', 'max:500'],
-            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+
+            'images' => ['nullable', 'array', 'max:5'],
+            'images.*' => [
+                'image',
+                'mimes:jpeg,png,jpg,webp',
+                'max:2048',
+            ],
+
             'remove_image' => ['nullable', 'boolean'],
+
+            'remove_images' => ['nullable', 'array'],
+            'remove_images.*' => ['integer', 'distinct'],
+
             'action' => ['nullable', 'in:publish'],
         ];
     }
 
-    /**
-     * @return array<string, string>
-     */
     public function attributes(): array
     {
         return [
             'title' => 'judul',
             'content' => 'isi diskusi',
-            'image' => 'gambar',
+            'images' => 'gambar',
+            'images.*' => 'gambar',
         ];
     }
 
     public function messages(): array
     {
         return [
-            'image.image' => 'File harus berupa gambar.',
-            'image.mimes' => 'Format gambar harus PNG, JPG, atau WEBP.',
-            'image.max'   => 'Ukuran gambar maksimal 2 MB.',
+            'images.max' => 'Maksimal 5 gambar dalam satu kali unggah.',
+            'images.*.image' => 'Setiap file harus berupa gambar.',
+            'images.*.mimes' => 'Format gambar harus PNG, JPG, atau WEBP.',
+            'images.*.max' => 'Ukuran setiap gambar maksimal 2 MB.',
+            'remove_image.boolean' => 'Pilihan hapus gambar tidak valid.',
+            'remove_images.*.distinct' => 'Gambar yang dipilih tidak valid.',
         ];
     }
 }

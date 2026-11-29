@@ -9,7 +9,7 @@ use App\Services\ImageService;
 use App\Support\PostFeed;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class PostController extends Controller
 {
@@ -33,18 +33,23 @@ class PostController extends Controller
             Gate::authorize('view', $post->community);
         }
 
-        $post->load(['user.moderatedCommunities', 'community', 'votes', 'comments.user', 'comments.votes'])
-            ->loadCount([
-                'comments',
-                'votes as upvotes_count' => fn($q) => $q->where('vote_type', 'upvote'),
-                'votes as downvotes_count' => fn($q) => $q->where('vote_type', 'downvote'),
-            ]);
+        $post->load([
+            'user.moderatedCommunities',
+            'community',
+            'images',
+            'votes',
+            'comments.user',
+            'comments.votes',
+        ])->loadCount([
+            'comments',
+            'votes as upvotes_count' => fn ($q) => $q->where('vote_type', 'upvote'),
+            'votes as downvotes_count' => fn ($q) => $q->where('vote_type', 'downvote'),
+        ]);
 
         $post->buildCommentTree();
 
         return view('posts.show', compact('post'));
     }
-
 
     public function saveDraft(Request $request)
     {
@@ -52,7 +57,8 @@ class PostController extends Controller
             'title' => ['nullable', 'string', 'max:255'],
             'content' => ['nullable', 'string', 'max:500'],
             'community_id' => ['nullable', 'integer', 'exists:communities,id'],
-            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'images' => ['nullable', 'array', 'max:5'],
+            'images.*' => ['image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
         ]);
 
         if (!empty($data['community_id'])) {
@@ -68,19 +74,13 @@ class PostController extends Controller
             }
         }
 
-        unset($data['image']);
-
-        if ($request->hasFile('image')) {
-            $data['image_path'] = ImageService::compressAndStore(
-                $request->file('image'),
-                'post-images',
-                maxWidth: 1200
-            );
-        }
+        unset($data['images']);
 
         $data['status'] = 'draft';
 
-        $request->user()->posts()->create($data);
+        $post = $request->user()->posts()->create($data);
+
+        $this->storeImages($post, $request->file('images', []));
 
         return redirect()
             ->route('posts.drafts')
@@ -91,24 +91,22 @@ class PostController extends Controller
     {
         $posts = Post::where('user_id', auth()->id())
             ->where('status', 'draft')
-            ->with(['community'])
+            ->with(['community', 'images'])
             ->latest('updated_at')
             ->get();
 
         return view('posts.drafts', compact('posts'));
     }
 
-
     public function store(StorePostRequest $request)
     {
         $data = $request->validated();
-        unset($data['image']);
 
-        if ($request->hasFile('image')) {
-            $data['image_path'] = ImageService::compressAndStore($request->file('image'), 'post-images', maxWidth: 1200);
-        }
+        unset($data['images']);
 
         $post = $request->user()->posts()->create($data);
+
+        $this->storeImages($post, $request->file('images', []));
 
         return redirect()
             ->route('posts.show', $post)
@@ -119,7 +117,7 @@ class PostController extends Controller
     {
         Gate::authorize('update', $post);
 
-        $post->load('community');
+        $post->load(['community', 'images']);
 
         return view('posts.edit', compact('post'));
     }
@@ -138,22 +136,64 @@ class PostController extends Controller
             $data['status'] = 'published';
         }
 
-        unset($data['image'], $data['remove_image'], $data['action']);
+        $newImages = $request->file('images', []);
+        $removeImageIds = $request->input('remove_images', []);
+        $removeLegacyImage = $request->boolean('remove_image')
+            && filled($post->image_path);
 
-        if ($request->hasFile('image')) {
-            ImageService::delete($post->image_path);
+        unset(
+            $data['images'],
+            $data['remove_images'],
+            $data['remove_image'],
+            $data['action']
+        );
 
-            $data['image_path'] = ImageService::compressAndStore(
-                $request->file('image'),
-                'post-images',
-                maxWidth: 1200
-            );
-        } elseif ($request->boolean('remove_image')) {
-            ImageService::delete($post->image_path);
+        // Cari gambar tambahan yang dipilih untuk dihapus.
+        $imagesToRemove = collect();
+
+        if (!empty($removeImageIds)) {
+            $imagesToRemove = $post->images()
+                ->whereIn('id', $removeImageIds)
+                ->get();
+        }
+
+        // Hitung gambar yang masih tersisa setelah penghapusan.
+        $remainingImages = $post->images()->count()
+            - $imagesToRemove->count();
+
+        if ($post->image_path && !$removeLegacyImage) {
+            $remainingImages++;
+        }
+
+        // Maksimal 5 gambar dalam satu postingan.
+        if ($remainingImages + count($newImages) > 5) {
+            throw ValidationException::withMessages([
+                'images' => 'Maksimal 5 gambar dalam satu postingan. Hapus gambar lama terlebih dahulu.',
+            ]);
+        }
+
+        // Hapus gambar tambahan yang dipilih.
+        foreach ($imagesToRemove as $image) {
+            ImageService::delete($image->image_path);
+            $image->delete();
+        }
+
+        // Hapus gambar lama jika pengguna memilihnya.
+        if ($removeLegacyImage) {
+            $legacyDisk = filled(config('filesystems.disks.s3.bucket'))
+                ? 's3'
+                : 'public';
+
+            ImageService::delete($post->image_path, $legacyDisk);
+
             $data['image_path'] = null;
         }
 
         $post->update($data);
+
+        // Simpan gambar baru.
+        $this->storeImages($post, $newImages);
+
         if ($post->status === 'draft') {
             return redirect()
                 ->route('posts.drafts')
@@ -164,16 +204,41 @@ class PostController extends Controller
             ->route('posts.show', $post)
             ->with('status', 'Postingan berhasil diperbarui.');
     }
+
     public function destroy(Post $post)
     {
         Gate::authorize('delete', $post);
 
+        // Hapus gambar lama dari sistem penyimpanan.
         ImageService::delete($post->image_path);
+
+        // Hapus seluruh gambar tambahan.
+        foreach ($post->images as $image) {
+            ImageService::delete($image->image_path);
+        }
 
         $post->delete();
 
         return redirect()
             ->route('dashboard')
             ->with('status', 'Postingan berhasil dihapus.');
+    }
+
+    /**
+     * Menyimpan beberapa gambar dan menghubungkannya dengan post.
+     */
+    private function storeImages(Post $post, array $images): void
+    {
+        foreach ($images as $image) {
+            $path = ImageService::compressAndStore(
+                $image,
+                'post-images',
+                maxWidth: 1200
+            );
+
+            $post->images()->create([
+                'image_path' => $path,
+            ]);
+        }
     }
 }

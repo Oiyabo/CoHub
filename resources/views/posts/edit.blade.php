@@ -1,9 +1,13 @@
+
 <x-app-layout>
     <div class="space-y-4">
         <x-flash-status />
 
         <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs"
-             x-data="{ content: @js(old('content', $post->content)) }">
+             x-data="{
+                content: @js(old('content', $post->content)),
+                selectedImages: []
+             }">
 
             <h1 class="text-base font-bold text-slate-800">Edit postingan</h1>
             <p class="text-xs text-slate-400 mt-0.5">{{ $post->community ? 'c/'.$post->community->name : 'Postingan umum' }}</p>
@@ -31,27 +35,86 @@
                     @enderror
                 </div>
 
-                <!-- Gambar -->
+                <!-- Gambar yang sudah tersimpan -->
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Gambar</label>
+                    <label class="block text-xs font-semibold text-slate-700 mb-2">Gambar saat ini</label>
 
-                    @if ($post->image_url)
-                        <div class="mb-2 inline-block">
-                            <img src="{{ $post->image_url }}" alt="Gambar saat ini"
-                                 class="max-h-40 rounded-xl border border-slate-200 object-cover">
-                        </div>
-                        <label class="flex items-center gap-2 text-[11px] text-slate-500 mb-2 cursor-pointer">
-                            <input type="checkbox" name="remove_image" value="1" class="rounded border-slate-300">
-                            Hapus gambar saat ini
-                        </label>
+                    <div class="flex flex-wrap gap-3">
+                        @if ($post->image_url)
+                            <div class="w-28">
+                                <img src="{{ $post->image_url }}" alt="Gambar lama"
+                                     class="w-28 h-28 rounded-xl border border-slate-200 object-cover">
+
+                                <p class="text-[10px] text-slate-400 mt-1">Gambar lama</p>
+
+                                <label class="flex items-center gap-1.5 text-[10px] text-red-600 mt-2 cursor-pointer">
+                                    <input type="checkbox"
+                                           name="remove_image"
+                                           value="1"
+                                           class="rounded border-slate-300">
+                                    Hapus gambar
+                                </label>
+                            </div>
+                        @endif
+
+                        @foreach ($post->images as $image)
+                            <div class="w-28">
+                                <img src="{{ \Illuminate\Support\Facades\Storage::disk('s3')->url($image->image_path) }}"
+                                     alt="Gambar postingan"
+                                     class="w-28 h-28 rounded-xl border border-slate-200 object-cover">
+
+                                <label class="flex items-center gap-1.5 text-[10px] text-red-600 mt-2 cursor-pointer">
+                                    <input type="checkbox"
+                                           name="remove_images[]"
+                                           value="{{ $image->id }}"
+                                           class="rounded border-slate-300">
+                                    Hapus gambar
+                                </label>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    @if (!$post->image_url && $post->images->isEmpty())
+                        <p class="text-[11px] text-slate-400">Belum ada gambar.</p>
                     @endif
 
-                    <input type="file" name="image" accept="image/png,image/jpeg,image/webp"
+                    @error('remove_image')
+                        <p class="text-[11px] text-red-600 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <!-- Tambah gambar baru -->
+                <div>
+                    <label for="images" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Tambahkan gambar
+                    </label>
+
+                    <input id="images"
+                           type="file"
+                           name="images[]"
+                           accept="image/png,image/jpeg,image/webp"
+                           multiple
+                           @change="selectedImages = Array.from($event.target.files)"
                            class="block w-full text-xs text-slate-500 file:mr-3 file:px-3.5 file:py-2 file:rounded-xl file:border file:border-slate-200 file:bg-slate-100 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200">
+
                     <p class="text-[11px] text-slate-400 mt-1">
-                        {{ $post->image_url ? 'Pilih file baru untuk mengganti gambar. ' : '' }}PNG, JPG, WEBP, maks 2 MB
+                        Bisa memilih beberapa gambar. Maksimal 5 gambar keseluruhan, PNG/JPG/WEBP, masing-masing maks 2 MB.
                     </p>
-                    @error('image')
+
+                    <template x-if="selectedImages.length > 0">
+                        <div class="mt-2">
+                            <p class="text-[11px] font-semibold text-slate-600 mb-1">File yang dipilih:</p>
+                            <template x-for="(file, index) in selectedImages" :key="index">
+                                <p class="text-[11px] text-slate-500" x-text="(index + 1) + '. ' + file.name"></p>
+                            </template>
+                        </div>
+                    </template>
+
+                    @error('images')
+                        <p class="text-[11px] text-red-600 mt-1">{{ $message }}</p>
+                    @enderror
+
+                    @error('images.*')
                         <p class="text-[11px] text-red-600 mt-1">{{ $message }}</p>
                     @enderror
                 </div>
@@ -61,6 +124,7 @@
                        class="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors">
                         Batal
                     </a>
+
                     <div class="flex items-center gap-3">
                         <span class="text-[11px] text-slate-400 font-mono"
                             x-text="content.length + ' / 500'"></span>

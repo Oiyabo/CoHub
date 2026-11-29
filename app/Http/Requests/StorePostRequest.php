@@ -37,9 +37,16 @@ class StorePostRequest extends FormRequest
                     }
                 },
             ],
+
             'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string', 'max:500'],
-            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+
+            'images' => ['nullable', 'array', 'max:5'],
+            'images.*' => [
+                'image',
+                'mimes:jpeg,png,jpg,webp',
+                'max:2048',
+            ],
         ];
     }
 
@@ -49,16 +56,19 @@ class StorePostRequest extends FormRequest
             'community_id' => 'komunitas',
             'title' => 'judul',
             'content' => 'isi diskusi',
-            'image' => 'gambar',
+            'images' => 'gambar',
+            'images.*' => 'gambar',
         ];
     }
 
     public function messages(): array
     {
         return [
-            'image.image' => 'File harus berupa gambar.',
-            'image.mimes' => 'Format gambar harus PNG, JPG, atau WEBP.',
-            'image.max'   => 'Ukuran gambar maksimal 2 MB.',
+            'images.array' => 'Format gambar tidak valid.',
+            'images.max' => 'Maksimal 5 gambar dalam satu postingan.',
+            'images.*.image' => 'Setiap file harus berupa gambar.',
+            'images.*.mimes' => 'Format gambar harus PNG, JPG, atau WEBP.',
+            'images.*.max' => 'Ukuran setiap gambar maksimal 2 MB.',
         ];
     }
 }
