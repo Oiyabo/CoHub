@@ -482,6 +482,15 @@
                                     Abaikan
                                 </button>
                             </div>
+                        @elseif(in_array($effectiveStatus, ['new', 'reviewed'], true))
+                            <div class="flex items-center gap-1.5 mt-2.5 flex-wrap">
+                                <button type="button"
+                                        :disabled="submitting"
+                                        @click="submitAction({{ $report->id }}, 'dismiss')"
+                                        class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer disabled:opacity-50">
+                                    Tutup Laporan
+                                </button>
+                            </div>
                         @endif
                     </div>
 
@@ -580,6 +589,17 @@
                             class="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
                         Tutup
                     </button>
+
+                    <template x-if="selected.targetState === 'deleted'">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <button type="button"
+                                    :disabled="submitting"
+                                    @click="submitAction(selected.id, 'dismiss', true)"
+                                    class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50">
+                                Tutup &amp; Abaikan Laporan
+                            </button>
+                        </div>
+                    </template>
 
                     <template x-if="selected.targetState !== 'deleted'">
                         <div class="flex items-center gap-2 flex-wrap">

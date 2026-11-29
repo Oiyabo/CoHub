@@ -325,9 +325,9 @@
                         </path>
                     </svg>
                     @can('update', $community)
-                        <span>Kamu pengelola komunitas ini. Pengaturan lengkap, aturan, dan moderator dapat diakses melalui tombol Ruang Moderasi.</span>
+                        <span>Kamu pengelola komunitas ini. Pantau laporan di tombol Ruang Moderasi, atau atur informasi, aturan, dan moderator di Pengaturan.</span>
                     @else
-                        <span>Kamu moderator di komunitas ini. Pengelolaan aturan, informasi tentang komunitas, dan moderasi konten dapat diakses melalui tombol Ruang Moderasi.</span>
+                        <span>Kamu moderator di komunitas ini. Pantau laporan di tombol Ruang Moderasi, atau atur informasi &amp; aturan komunitas di Pengaturan.</span>
                     @endcan
                 </div>
             @endcan
@@ -402,7 +402,7 @@
                             <a href="{{ route('posts.show', $post) }}"
                                 class="hover:text-blue-600 transition-colors flex items-center gap-1">
                                 <span>💬</span>
-                                <span>{{ $post->comments->count() }} Balasan</span>
+                                <span>{{ $post->comments_count ?? $post->comments->count() }} Balasan</span>
                             </a>
                             @auth
                                 @if(auth()->id() !== $post->user_id)
@@ -412,6 +412,15 @@
                                         Laporkan
                                     </button>
                                 @endif
+                                @can('moderate', $post)
+                                    <form method="POST" action="{{ route('posts.toggle-hide', $post) }}" class="{{ auth()->id() === $post->user_id ? 'ml-auto' : '' }}">
+                                        @csrf
+                                        <button type="submit"
+                                            class="text-amber-600 hover:text-amber-700 font-semibold transition-colors cursor-pointer">
+                                            {{ $post->isHidden() ? 'Tampilkan' : 'Sembunyikan' }}
+                                        </button>
+                                    </form>
+                                @endcan
                             @endauth
                         </div>
                     </article>

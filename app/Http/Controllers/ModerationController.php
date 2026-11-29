@@ -7,10 +7,11 @@ use App\Models\Community;
 use App\Models\ModerationLog;
 use App\Models\Post;
 use App\Models\Report;
-use App\Services\ImageService;
+use App\Services\ModerationService;
 use App\Support\SafeSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
@@ -473,102 +474,20 @@ class ModerationController extends Controller
             ], 422);
         }
 
-        $targetAuthorId = $target->user_id;
-        if ($target instanceof Post) {
-            $targetSnapshot = str((string) $target->title)->limit(120)->toString();
-        } else {
-            $postTitle = $target->post?->title ?? 'Postingan';
-            $snippet = $target->deleted_at !== null ? '[komentar dihapus]' : str((string) $target->content)->limit(60)->toString();
-            $targetSnapshot = 'Komentar pada "' . str($postTitle)->limit(45) . '": "' . $snippet . '"';
-        }
+        $result = ModerationService::applyAction(
+            target: $target,
+            action: $action,
+            actor: Auth::user(),
+            community: $community,
+            triggerReport: $report,
+            note: $validated['note'] ?? null
+        );
 
-        $targetState = 'published';
-        $targetStateLabel = 'Publik';
-
-        if ($action === 'approve') {
-            if ($target instanceof Post) {
-                $target->status = 'published';
-                $target->save();
-            } elseif ($target instanceof Comment && SafeSchema::hasColumn('comments', 'is_hidden') && $target->isHidden()) {
-                $target->is_hidden = false;
-                $target->save();
-            }
-            $reportOutcome = 'resolved';
-        } elseif ($action === 'hide') {
-            if ($target instanceof Post) {
-                $target->status = 'hidden';
-                $target->save();
-            } elseif ($target instanceof Comment) {
-                if (! SafeSchema::hasColumn('comments', 'is_hidden')) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Kolom status sembunyi komentar belum aktif di database. Jalankan php artisan migrate terlebih dahulu.',
-                    ], 503);
-                }
-                $target->is_hidden = true;
-                $target->save();
-            }
-            $targetState = 'hidden';
-            $targetStateLabel = 'Disembunyikan';
-            $reportOutcome = 'resolved';
-        } elseif ($action === 'delete') {
-            if ($target instanceof Post) {
-                ImageService::delete($target->image_path);
-                $target->delete();
-            } elseif ($target instanceof Comment) {
-                $target->content = '';
-                $target->deleted_at = now();
-                if (SafeSchema::hasColumn('comments', 'is_hidden')) {
-                    $target->is_hidden = false;
-                }
-                $target->save();
-            }
-            $targetState = 'deleted';
-            $targetStateLabel = 'Terhapus';
-            $reportOutcome = 'resolved';
-        } else {
-            if ($target instanceof Post && ($target->status ?? 'published') === 'hidden') {
-                $targetState = 'hidden';
-                $targetStateLabel = 'Disembunyikan';
-            } elseif ($target instanceof Comment && $target->deleted_at !== null) {
-                $targetState = 'deleted';
-                $targetStateLabel = 'Terhapus';
-            } elseif ($target instanceof Comment && $target->isHidden()) {
-                $targetState = 'hidden';
-                $targetStateLabel = 'Disembunyikan';
-            }
-            $reportOutcome = 'dismissed';
-        }
-
-        $reportPayload = [
-            'status'      => $reportOutcome,
-            'reviewed_by' => Auth::id(),
-            'reviewed_at' => now(),
-        ];
-
-        $groupQuery = Report::where('reportable_type', $report->reportable_type)
-            ->where('reportable_id', $report->reportable_id);
-        $activeQuery = (clone $groupQuery)->whereIn('status', ['new', 'reviewed']);
-        $updatedCount = $activeQuery->count() > 0
-            ? $activeQuery->update($reportPayload)
-            : (int) Report::where('id', $report->id)->update($reportPayload);
-
-        $report->refresh();
-
-        if (SafeSchema::hasTable('moderation_logs')) {
-            $noteText = isset($validated['note']) ? trim((string) $validated['note']) : '';
-            ModerationLog::create([
-                'community_id'     => $community->id,
-                'moderator_id'     => Auth::id(),
-                'report_id'        => $report->id,
-                'target_type'      => $report->reportable_type,
-                'target_id'        => $report->reportable_id,
-                'target_snapshot'  => $targetSnapshot,
-                'target_author_id' => $targetAuthorId,
-                'action'           => $action,
-                'note'             => $noteText !== '' ? $noteText : null,
-                'reports_affected' => max(1, (int) $updatedCount),
-            ]);
+        if ($result['error_status'] !== null) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['message'],
+            ], $result['error_status']);
         }
 
         $actionMsg = match ($action) {
@@ -580,13 +499,95 @@ class ModerationController extends Controller
 
         return response()->json([
             'success'             => true,
-            'action'              => $action,
-            'report_status'       => $report->status,
-            'report_status_label' => $report->status_label,
-            'target_state'        => $targetState,
-            'target_state_label'  => $targetStateLabel,
-            'updated_count'       => $updatedCount,
+            'action'              => $result['action'],
+            'report_status'       => $result['report_status'],
+            'report_status_label' => $result['report_status_label'],
+            'target_state'        => $result['target_state'],
+            'target_state_label'  => $result['target_state_label'],
+            'updated_count'       => $result['updated_count'],
             'message'             => $actionMsg,
         ]);
+    }
+
+    public function togglePostVisibility(Request $request, Post $post): JsonResponse|RedirectResponse
+    {
+        Gate::authorize('moderate', $post);
+
+        if (($post->status ?? 'published') === 'draft') {
+            $msg = 'Draft tidak dapat dimoderasi visibilitasnya.';
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $msg], 422)
+                : back()->with('error', $msg);
+        }
+
+        $action = $post->isHidden() ? 'approve' : 'hide';
+        $result = ModerationService::applyAction(
+            target: $post->loadMissing('community'),
+            action: $action,
+            actor: $request->user(),
+            community: $post->community,
+            note: $request->input('note')
+        );
+
+        if ($result['error_status'] !== null) {
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $result['message']], $result['error_status'])
+                : back()->with('error', $result['message']);
+        }
+
+        $msg = $action === 'hide'
+            ? 'Postingan berhasil disembunyikan dari publik.'
+            : 'Postingan kembali ditampilkan ke publik.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success'            => true,
+                'action'             => $action,
+                'target_state'       => $result['target_state'],
+                'target_state_label' => $result['target_state_label'],
+                'updated_count'      => $result['updated_count'],
+                'message'            => $msg,
+            ]);
+        }
+
+        return back()->with('status', $msg);
+    }
+
+    public function toggleCommentVisibility(Request $request, Comment $comment): JsonResponse|RedirectResponse
+    {
+        $comment->loadMissing('post.community');
+        Gate::authorize('moderate', $comment);
+
+        $action = $comment->isHidden() ? 'approve' : 'hide';
+        $result = ModerationService::applyAction(
+            target: $comment,
+            action: $action,
+            actor: $request->user(),
+            community: $comment->post?->community,
+            note: $request->input('note')
+        );
+
+        if ($result['error_status'] !== null) {
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $result['message']], $result['error_status'])
+                : back()->with('error', $result['message']);
+        }
+
+        $msg = $action === 'hide'
+            ? 'Komentar berhasil disembunyikan oleh moderator.'
+            : 'Komentar berhasil ditampilkan kembali.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success'            => true,
+                'action'             => $action,
+                'target_state'       => $result['target_state'],
+                'target_state_label' => $result['target_state_label'],
+                'updated_count'      => $result['updated_count'],
+                'message'            => $msg,
+            ]);
+        }
+
+        return back()->with('status', $msg);
     }
 }

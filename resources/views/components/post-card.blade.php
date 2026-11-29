@@ -66,6 +66,12 @@
                 </span>
             @endif
 
+            @if($post->isHidden())
+                <span class="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">
+                    Disembunyikan
+                </span>
+            @endif
+
             <div x-data="{ open: false }" data-no-nav class="relative" @click.outside="open = false">
                 <button type="button" @click="open = !open" aria-label="Menu postingan"
                         class="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer">
@@ -75,10 +81,22 @@
                 </button>
 
                 <div x-show="open" x-transition.opacity style="display: none;"
-                     class="absolute right-0 mt-1 w-44 z-30 bg-white rounded-xl border border-slate-200 shadow-lg py-1 text-xs">
+                     class="absolute right-0 mt-1 w-48 z-30 bg-white rounded-xl border border-slate-200 shadow-lg py-1 text-xs">
                     @can('update', $post)
                         <a href="{{ route('posts.edit', $post) }}"
                            class="block px-3.5 py-2 text-slate-700 hover:bg-slate-50">Edit postingan</a>
+                    @endcan
+
+                    @can('moderate', $post)
+                        @if(($post->status ?? 'published') !== 'draft')
+                            <form method="POST" action="{{ route('posts.toggle-hide', $post) }}">
+                                @csrf
+                                <button type="submit"
+                                        class="w-full text-left px-3.5 py-2 {{ $post->isHidden() ? 'text-emerald-700 hover:bg-emerald-50' : 'text-amber-700 hover:bg-amber-50' }} cursor-pointer">
+                                    {{ $post->isHidden() ? 'Tampilkan postingan' : 'Sembunyikan postingan' }}
+                                </button>
+                            </form>
+                        @endif
                     @endcan
 
                     @can('delete', $post)

@@ -137,11 +137,16 @@ class CommunityController extends Controller
         $isMember = $community->isMember($user);
         $canViewContent = $community->canBeViewedBy($user);
 
+        $hasCommentHidden = SafeSchema::hasColumn('comments', 'is_hidden');
+
         $posts = $canViewContent
             ? $community->posts()
                 ->where('status', 'published')
                 ->when(SafeSchema::hasColumn('users', 'posts_hidden'), fn ($q) => $q->whereHas('user', fn ($u) => $u->where('posts_hidden', false)))
                 ->with(['user', 'images', 'comments.user', 'comments.votes', 'votes'])
+                ->withCount([
+                    'comments' => fn ($q) => $q->whereNull('deleted_at')->when($hasCommentHidden, fn ($c) => $c->where('is_hidden', false)),
+                ])
                 ->latest()
                 ->paginate(10)
             : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 10);

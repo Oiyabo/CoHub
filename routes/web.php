@@ -65,6 +65,12 @@ Route::middleware('auth')->group(function () {
     Route::delete('/posts/{post}/save', [SavedPostController::class, 'destroy'])
         ->name('saved.destroy');
 
+    Route::post('/posts/{post}/toggle-hide', [ModerationController::class, 'togglePostVisibility'])
+        ->name('posts.toggle-hide');
+
+    Route::post('/comments/{comment}/toggle-hide', [ModerationController::class, 'toggleCommentVisibility'])
+        ->name('comments.toggle-hide');
+
     Route::post('/reports', [AdminController::class, 'storeReport'])
         ->name('reports.store');
 });

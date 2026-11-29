@@ -42,4 +42,20 @@ class CommentPolicy
             $comment->post->community_id
         );
     }
+
+    public function moderate(User $user, Comment $comment): bool
+    {
+        if ($comment->deleted_at !== null) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        $communityId = $comment->post?->community_id;
+
+        return $communityId !== null
+            && $user->isAuthorizedOf($communityId);
+    }
 }

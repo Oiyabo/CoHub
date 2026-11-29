@@ -29,12 +29,16 @@ class SearchController extends Controller
 
         $communitySelect = 'community:id,name,is_private' . (SafeSchema::hasColumn('communities', 'is_closed') ? ',is_closed' : '');
 
+        $hasCommentHidden = SafeSchema::hasColumn('comments', 'is_hidden');
+
         $postsQuery = Post::query()
             ->with([
                 'user:id,name,username',
                 $communitySelect,
             ])
-            ->withCount('comments')
+            ->withCount([
+                'comments' => fn ($q) => $q->whereNull('deleted_at')->when($hasCommentHidden, fn ($c) => $c->where('is_hidden', false)),
+            ])
             ->where('status', 'published');
 
         if ($term !== '') {

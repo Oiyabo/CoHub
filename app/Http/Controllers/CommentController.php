@@ -5,10 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Comment;
 use App\Models\Post;
 use App\Notifications\CommentReplyNotification;
+use App\Notifications\NewCommentNotification;
+use App\Services\ModerationService;
 use App\Support\SafeSchema;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use App\Notifications\NewCommentNotification;
 
 class CommentController extends Controller
 {
@@ -16,6 +17,17 @@ class CommentController extends Controller
     {
         if ($post->community && $post->community->is_private) {
             Gate::authorize('view', $post->community);
+        }
+
+        $viewer = $request->user();
+        $postStatus = $post->status ?? 'published';
+
+        if ($postStatus === 'draft' && (! $viewer || ($viewer->id !== $post->user_id && ! $viewer->isAdmin()))) {
+            abort(404);
+        }
+
+        if ($postStatus === 'hidden' && (! $viewer || (! $viewer->isAdmin() && ! ($post->community_id && $viewer->isAuthorizedOf($post->community_id))))) {
+            abort(404);
         }
 
         $post->load(['user.moderatedCommunities', 'community', 'votes', 'comments.user', 'comments.votes']);
@@ -175,6 +187,11 @@ class CommentController extends Controller
     public function destroy(Request $request, Comment $comment)
     {
         Gate::authorize('delete', $comment);
+
+        $comment->loadMissing('post.community');
+        if ($request->user() && $request->user()->id !== $comment->user_id) {
+            ModerationService::recordExternalDeletion($comment, $request->user());
+        }
 
         $comment->content = '';
         $comment->deleted_at = now();

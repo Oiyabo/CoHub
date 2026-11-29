@@ -20,9 +20,37 @@
                 [komentar telah dihapus]
             </p>
         @elseif($comment->isHidden())
-            <p class="text-xs font-semibold text-amber-600/80">
-                [komentar disembunyikan oleh moderator]
-            </p>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <p class="text-xs font-semibold text-amber-600/80">
+                    [komentar disembunyikan oleh moderator]
+                </p>
+                @auth
+                    @can('moderate', $comment)
+                        <div class="flex items-center gap-2">
+                            <form action="{{ route('comments.toggle-hide', $comment) }}" method="POST">
+                                @csrf
+                                <button type="submit"
+                                        class="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer">
+                                    Tampilkan
+                                </button>
+                            </form>
+                            @can('delete', $comment)
+                                <form action="{{ route('comments.destroy', $comment) }}"
+                                      method="POST"
+                                      data-comment-ajax="delete"
+                                      onsubmit="return confirm('Yakin ingin menghapus komentar ini?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit"
+                                            class="text-[11px] text-red-600 font-semibold hover:text-red-700 cursor-pointer">
+                                        Hapus
+                                    </button>
+                                </form>
+                            @endcan
+                        </div>
+                    @endcan
+                @endauth
+            </div>
         @else
             <div class="flex items-center gap-2 flex-wrap mb-1">
                 @php
@@ -123,6 +151,16 @@
                             <button type="submit"
                                     class="text-[11px] text-red-600 font-semibold hover:text-red-700">
                                 Hapus
+                            </button>
+                        </form>
+                    @endcan
+
+                    @can('moderate', $comment)
+                        <form action="{{ route('comments.toggle-hide', $comment) }}" method="POST">
+                            @csrf
+                            <button type="submit"
+                                    class="text-[11px] text-amber-700 font-semibold hover:text-amber-800 cursor-pointer">
+                                Sembunyikan
                             </button>
                         </form>
                     @endcan

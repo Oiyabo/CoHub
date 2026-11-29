@@ -30,4 +30,14 @@ class PostPolicy
             || $user->isAdmin()
             || $user->isModeratorOf($post->community_id);
     }
+
+    public function moderate(User $user, Post $post): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        return $post->community_id !== null
+            && $user->isAuthorizedOf($post->community_id);
+    }
 }

@@ -6,6 +6,7 @@ use App\Http\Requests\StorePostRequest;
 use App\Http\Requests\UpdatePostRequest;
 use App\Models\Post;
 use App\Services\ImageService;
+use App\Services\ModerationService;
 use App\Support\PostFeed;
 use App\Support\SafeSchema;
 use Illuminate\Http\Request;
@@ -223,13 +224,13 @@ class PostController extends Controller
     {
         Gate::authorize('delete', $post);
 
-        // Hapus gambar lama dari sistem penyimpanan.
-        ImageService::delete($post->image_path);
-
-        // Hapus seluruh gambar tambahan.
-        foreach ($post->images as $image) {
-            ImageService::delete($image->image_path);
+        $post->loadMissing('community');
+        $actor = request()->user();
+        if ($actor && $actor->id !== $post->user_id) {
+            ModerationService::recordExternalDeletion($post, $actor);
         }
+
+        ModerationService::deletePostAssets($post);
 
         $post->delete();
 
