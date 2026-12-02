@@ -232,7 +232,7 @@ class CommentModuleTest extends TestCase
         $this->assertStringContainsString('[komentar telah dihapus]', $ajaxResponse->json('html'));
     }
 
-    public function test_home_and_dashboard_only_display_posts_without_comment_list_or_form_and_card_is_clickable(): void
+    public function test_home_and_dashboard_display_comment_preview_without_comment_form_and_card_is_clickable(): void
     {
         $user = $this->createUser();
         $post = $this->createPost($user);
@@ -256,7 +256,7 @@ class CommentModuleTest extends TestCase
         $welcomeRes->assertOk();
         $welcomeRes->assertSee($post->title);
         $welcomeRes->assertSee('2 Komentar');
-        $welcomeRes->assertDontSee('Komentar Rahasia Beranda');
+        $welcomeRes->assertSee('Komentar Rahasia Beranda');
         $welcomeRes->assertDontSee('Balasan Rahasia Beranda');
         $welcomeRes->assertDontSee('Tulis komentarmu...');
         $welcomeRes->assertDontSee('data-comment-ajax="store"', false);
@@ -268,14 +268,14 @@ class CommentModuleTest extends TestCase
         $dashboardRes->assertOk();
         $dashboardRes->assertSee($post->title);
         $dashboardRes->assertSee('2 Komentar');
-        $dashboardRes->assertDontSee('Komentar Rahasia Beranda');
+        $dashboardRes->assertSee('Komentar Rahasia Beranda');
         $dashboardRes->assertDontSee('Balasan Rahasia Beranda');
         $dashboardRes->assertDontSee('Tulis komentarmu...');
         $dashboardRes->assertDontSee('data-comment-ajax="store"', false);
         $dashboardRes->assertSee('cursor-pointer');
         $dashboardRes->assertSee(route('posts.show', $post));
 
-        // 3. Post Detail page (comments and form must be present)
+        // 3. Post Detail page
         $detailRes = $this->actingAs($user)->get(route('posts.show', $post));
         $detailRes->assertOk();
         $detailRes->assertSee($post->title);
