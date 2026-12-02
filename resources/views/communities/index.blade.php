@@ -136,7 +136,7 @@
                                 </a>
                                 @if($comm->is_private)
                                     <span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
-                                        🔒 Privat
+                                         Privat
                                     </span>
                                 @endif
                             </div>
@@ -163,7 +163,7 @@
 
                                 <button type="submit"
                                     class="px-4 py-1.5 rounded-full border border-slate-200 bg-slate-100 text-slate-600 font-semibold text-xs">
-                                    Tergabung ✓
+                                    Tergabung 
                                 </button>
                             </form>
                         @else

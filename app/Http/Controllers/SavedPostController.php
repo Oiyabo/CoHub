@@ -19,7 +19,7 @@ class SavedPostController extends Controller
             ->withCount('comments')
             ->orderBy('saved_posts.created_at', 'desc');
 
-        PostFeed::applyCommunityVisibility($postsQuery, $request->user());
+        PostFeed::applyCommunityVisibility($postsQuery->getQuery(), $request->user());
 
         $posts = $postsQuery->paginate(10);
 

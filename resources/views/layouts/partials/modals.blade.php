@@ -334,7 +334,7 @@
                             class="mt-0.5 text-blue-600 focus:ring-0">
                         <div>
                             <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                                <span>🌐 Publik</span>
+                                <span>Publik</span>
                             </div>
                             <p class="text-[10px] text-slate-500 mt-0.5 leading-normal">Bisa dilihat dan diikuti oleh siapa saja.</p>
                         </div>
@@ -347,7 +347,7 @@
                             class="mt-0.5 text-blue-600 focus:ring-0">
                         <div>
                             <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                                <span>🔒 Privat</span>
+                                <span>Privat</span>
                             </div>
                             <p class="text-[10px] text-slate-500 mt-0.5 leading-normal">Hanya anggota terdaftar yang bisa melihat postingan.</p>
                         </div>
@@ -517,7 +517,7 @@
                     .then(r => r.json())
                     .then(d => {
                         this.isAvailable = d.available;
-                        this.statusText = d.available ? '✓ Nama tersedia' : '✕ Terpakai';
+                        this.statusText = d.available ? 'Nama tersedia' : 'Terpakai';
                     })
                     .finally(() => { this.checking = false; });
             },

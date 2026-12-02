@@ -21,7 +21,7 @@
                             class="mt-0.5 text-blue-600 focus:ring-0">
                         <div>
                             <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                                <span>🌐 Publik</span>
+                                <span>Publik</span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5 leading-normal">Siapa saja bisa melihat, membaca
                                 postingan, dan bergabung.</p>
@@ -36,7 +36,7 @@
                             class="mt-0.5 text-blue-600 focus:ring-0">
                         <div>
                             <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                                <span>🔒 Privat</span>
+                                <span>Privat</span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5 leading-normal">Hanya anggota yang terdaftar
                                 yang dapat melihat isi komunitas.</p>

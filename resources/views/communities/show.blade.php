@@ -16,7 +16,7 @@
                     @else
                         <span
                             class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            🌐 Publik
+                            Publik
                         </span>
                     @endif
                 </div>
@@ -34,19 +34,19 @@
                         @if(!empty($about['website']))
                             <a href="{{ $about['website'] }}" target="_blank" rel="noopener noreferrer"
                                 class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition">
-                                🌐 Website
+                                Website
                             </a>
                         @endif
                         @if(!empty($about['discord']))
                             <a href="{{ $about['discord'] }}" target="_blank" rel="noopener noreferrer"
                                 class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[11px] font-semibold text-indigo-700 transition">
-                                💬 Discord
+                                Discord
                             </a>
                         @endif
                         @if(!empty($about['github']))
                             <a href="{{ $about['github'] }}" target="_blank" rel="noopener noreferrer"
                                 class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800 transition">
-                                🔗 Medsos
+                                Medsos
                             </a>
                         @endif
                     </div>
@@ -199,7 +199,7 @@
                                 </span>
                             @else
                                 <span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
-                                    🌐 Publik
+                                    Publik
                                 </span>
                             @endif
 
@@ -293,8 +293,7 @@
 
         @if($community->isClosed())
             <div class="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center gap-3 text-xs text-rose-800 font-medium shadow-2xs">
-                <span class="text-base">🔒</span>
-                <span>Komunitas ini sedang ditutup oleh Administrator. Diskusi baru dan komentar dinonaktifkan sementara.</span>
+                                <span>Komunitas ini sedang ditutup oleh Administrator. Diskusi baru dan komentar dinonaktifkan sementara.</span>
             </div>
         @endif
 
@@ -384,17 +383,12 @@
                             />
                             <a href="{{ route('posts.show', $post) }}"
                                 class="hover:text-blue-600 transition-colors flex items-center gap-1">
-                                <span>💬</span>
-                                <span>{{ $post->comments->count() }} Balasan</span>
+                                                                <span>{{ $post->comments->count() }} Balasan</span>
                             </a>
                         </div>
                     </article>
                 @empty
                     <div class="bg-white rounded-3xl p-12 text-center border border-slate-100 shadow-xs">
-                        <div
-                            class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3 text-lg font-bold">
-                            💬
-                        </div>
                         <h3 class="text-sm font-bold text-slate-800">Belum ada diskusi</h3>
                         <p class="text-xs text-slate-500 mt-1">Jadilah yang pertama memulai obrolan di c/{{ $community->name }}!
                         </p>
@@ -427,9 +421,6 @@
                 </div>
             @else
                 <div class="bg-white rounded-3xl p-10 sm:p-14 border border-slate-200/80 shadow-xs text-center space-y-4">
-                    <div class="w-16 h-16 rounded-3xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto text-3xl shadow-2xs">
-                        🔒
-                    </div>
                     <div>
                         <h3 class="text-base font-bold text-slate-900">Komunitas Ini Bersifat Privat</h3>
                         <p class="text-xs text-slate-500 max-w-md mx-auto mt-1.5 leading-relaxed">
@@ -484,21 +475,18 @@
                             @if(!empty($about['website']))
                                 <a href="{{ $about['website'] }}" target="_blank" rel="noopener noreferrer"
                                     class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-xs transition">
-                                    <span>🌐</span>
                                     <span>Website Resmi</span>
                                 </a>
                             @endif
                             @if(!empty($about['discord']))
                                 <a href="{{ $about['discord'] }}" target="_blank" rel="noopener noreferrer"
                                     class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs transition">
-                                    <span>💬</span>
-                                    <span>Server Discord</span>
+                                                                        <span>Server Discord</span>
                                 </a>
                             @endif
                             @if(!empty($about['github']))
                                 <a href="{{ $about['github'] }}" target="_blank" rel="noopener noreferrer"
                                     class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs transition">
-                                    <span>🔗</span>
                                     <span>GitHub / Medsos</span>
                                 </a>
                             @endif
@@ -555,7 +543,6 @@
             </div>
             @else
             <div class="bg-white rounded-3xl p-10 border border-slate-200/80 shadow-xs text-center space-y-2">
-                <div class="text-2xl">🔒</div>
                 <h3 class="text-sm font-bold text-slate-900">Informasi Terbatas</h3>
                 <p class="text-xs text-slate-500">Hanya anggota komunitas privat ini yang dapat melihat informasi detail dan aturan.</p>
             </div>
@@ -638,7 +625,6 @@
             </div>
             @else
             <div class="bg-white rounded-3xl p-10 border border-slate-200/80 shadow-xs text-center space-y-2">
-                <div class="text-2xl">🔒</div>
                 <h3 class="text-sm font-bold text-slate-900">Daftar Anggota Terbatas</h3>
                 <p class="text-xs text-slate-500">Hanya anggota komunitas privat ini yang dapat melihat daftar anggota.</p>
             </div>

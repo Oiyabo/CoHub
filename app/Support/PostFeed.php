@@ -23,7 +23,18 @@ class PostFeed
 
         $query = Post::query()
             ->where('status', 'published')
-            ->with(['user.moderatedCommunities', 'community', 'votes', 'comments.user', 'comments.votes'])
+            ->with([
+                'user.moderatedCommunities',
+                'community',
+                'votes',
+                'comments' => function ($query) {
+                    $query->whereNull('parent_id')
+                        ->whereNull('deleted_at')
+                        ->latest()
+                        ->limit(3)
+                        ->with(['user', 'votes']);
+                },
+            ])
             ->withCount([
                 'comments' => fn($q) => $q->whereNull('deleted_at'),
                 'votes as upvotes_count' => fn($q) => $q->where('vote_type', 'upvote'),

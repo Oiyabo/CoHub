@@ -10,7 +10,9 @@
     $score = isset($post->upvotes_count)
         ? $post->upvotes_count - ($post->downvotes_count ?? 0)
         : $post->score;
+
     $commentsCount = $post->comments_count ?? $post->comments->count();
+
     $userVoteOnPost = auth()->check()
         ? ($post->relationLoaded('votes') ? $post->votes->where('user_id', auth()->id())->first()?->vote_type : null)
         : null;
@@ -33,6 +35,7 @@
                     <span>{{ strtoupper(substr($author->name, 0, 2)) }}</span>
                 @endif
             </div>
+
             @if($author->username)
                 <a href="{{ route('profile.show', ['user' => $author->username]) }}"
                    class="text-xs font-bold text-slate-800 hover:text-blue-600 transition-colors">
@@ -54,9 +57,15 @@
         <div class="flex items-center gap-2">
             @if ($post->community)
                 <a href="{{ route('communities.show', $post->community->name) }}"
-                class="text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 px-2.5 py-0.5 rounded-lg transition-colors inline-flex items-center gap-1">
+                   class="text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 px-2.5 py-0.5 rounded-lg transition-colors inline-flex items-center gap-1">
                     @if($post->community->is_private)
-                        <span title="Komunitas Privat">🔒</span>
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="2"
+                             stroke-linecap="round" stroke-linejoin="round"
+                             title="Komunitas Privat" aria-label="Komunitas Privat">
+                            <rect x="3" y="11" width="18" height="11" rx="2"/>
+                            <path d="M7 11V7a5 5 0 0110 0v4"/>
+                        </svg>
                     @endif
                     <span>c/{{ $post->community->name }}</span>
                 </a>
@@ -117,6 +126,7 @@
 
     <x-post-image :post="$post" />
 
+    {{-- Baris vote, komentar, dan simpan --}}
     <div class="flex items-center justify-between pt-3 border-t border-slate-100 text-xs">
         <div class="flex items-center gap-3">
             <x-vote-button
@@ -127,10 +137,49 @@
 
             <a href="{{ route('posts.show', $post) }}"
                class="text-slate-500 hover:text-blue-600 font-medium transition-colors">
-                <span data-comment-count data-count="{{ $commentsCount }}">💬 {{ $commentsCount }} Komentar</span>
+                <span data-comment-count data-count="{{ $commentsCount }}" class="inline-flex items-center gap-1">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true">
+                        <path d="M21 11.5a8.4 8.4 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.4 8.4 0 01-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.4 8.4 0 013.8-.9h.5a8.5 8.5 0 018 8v.5z"/>
+                    </svg>
+                    {{ $commentsCount }} Komentar
+                </span>
             </a>
         </div>
+
         <x-save-post-button :post="$post" />
     </div>
+
+    {{-- Pratinjau komentar di bawah baris tombol --}}
+    @if (!$detail && $post->comments->isNotEmpty())
+        <div class="mt-3 rounded-xl bg-blue-50/70 px-3 py-2.5">
+            <div class="space-y-2.5">
+                @foreach ($post->comments->take(2) as $comment)
+                    <div class="flex items-start gap-2.5">
+                        <div class="w-6 h-6 shrink-0 rounded-full bg-pink-100 text-pink-600 flex items-center justify-center text-[10px] font-bold">
+                            {{ strtoupper(substr($comment->user?->name ?? 'U', 0, 2)) }}
+                        </div>
+
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs font-semibold text-slate-800">
+                                {{ $comment->user?->name ?? 'Pengguna' }}
+                            </p>
+
+                            <p class="text-xs text-slate-600 leading-relaxed">
+                                {{ \Illuminate\Support\Str::limit($comment->content, 120) }}
+                            </p>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
+            <a href="{{ route('posts.show', $post) }}"
+               class="inline-block mt-2 text-xs font-semibold text-blue-600 hover:text-blue-700">
+                Lihat semua komentar →
+            </a>
+        </div>
+    @endif
 
 </article>
