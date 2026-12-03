@@ -49,7 +49,7 @@ class RegisteredUserController extends Controller
             return response()->json([
                 'username' => $username,
                 'available' => true,
-                'message' => 'Username tersedia ✓',
+                'message' => 'Username tersedia',
             ]);
         }
 
@@ -78,7 +78,7 @@ class RegisteredUserController extends Controller
 
         return response()->json([
             'available' => !$exists,
-            'message' => $exists ? 'Username sudah digunakan, pilih yang lain.' : 'Username tersedia ✓',
+            'message' => $exists ? 'Username sudah digunakan, pilih yang lain.' : 'Username tersedia',
         ]);
     }
 

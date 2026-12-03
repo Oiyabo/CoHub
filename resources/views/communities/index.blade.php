@@ -166,8 +166,11 @@
                                 @method('DELETE')
 
                                 <button type="submit"
-                                    class="px-4 py-1.5 rounded-full border border-slate-200 bg-slate-100 text-slate-600 font-semibold text-xs">
-                                    Tergabung ✓
+                                    class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-slate-200 bg-slate-100 text-slate-600 font-semibold text-xs">
+                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="m5 12 4 4L19 6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+                                    </svg>
+                                    Tergabung
                                 </button>
                             </form>
                         @else

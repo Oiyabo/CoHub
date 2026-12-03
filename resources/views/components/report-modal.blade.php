@@ -20,7 +20,9 @@
 
             <button type="button" @click="close()"
                     class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition cursor-pointer">
-                &times;
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 6l12 12M18 6L6 18" stroke-width="2" stroke-linecap="round"/>
+</svg>
             </button>
         </div>
 

@@ -142,7 +142,9 @@
                 <div x-show="modAlert" :class="modAlertSuccess ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-rose-700 bg-rose-50 border-rose-200'"
                     class="text-[11px] font-medium p-2.5 rounded-xl border leading-tight flex items-center justify-between gap-2" style="display: none;">
                     <span x-text="modAlert"></span>
-                    <button type="button" @click="modAlert = ''" class="text-slate-400 hover:text-slate-600 cursor-pointer">&times;</button>
+                    <button type="button" @click="modAlert = ''" class="text-slate-400 hover:text-slate-600 cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 6l12 12M18 6L6 18" stroke-width="2" stroke-linecap="round"/>
+</svg></button>
                 </div>
 
                 <!-- DAFTAR MODERATOR AKTIF (LIST) -->

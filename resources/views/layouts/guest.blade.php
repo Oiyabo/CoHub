@@ -86,7 +86,9 @@
                 class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition text-lg leading-none"
                 style="position: absolute; top: 1.25rem; right: 1.25rem; width: 2rem; height: 2rem; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background-color: #f8fafc; border: none; cursor: pointer; color: #94a3b8;"
                 title="Tutup">
-                &times;
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 6l12 12M18 6L6 18" stroke-width="2" stroke-linecap="round"/>
+</svg>
             </a>
 
             {{ $slot }}

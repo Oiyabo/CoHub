@@ -95,8 +95,11 @@
                     </a>
 
                     @if($isMember)
-                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-green-50 text-green-600 shrink-0">
-                            Tergabung ✓
+                        <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-green-50 text-green-600 shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="m5 12 4 4L19 6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg>
+                            Tergabung
                         </span>
                     @else
                         <a href="{{ route('communities.show', $comm->name) }}"

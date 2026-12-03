@@ -45,7 +45,9 @@
             class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition cursor-pointer text-lg leading-none"
             style="position: absolute; top: 1.25rem; right: 1.25rem; width: 2rem; height: 2rem; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background-color: #f8fafc; border: none; cursor: pointer; color: #94a3b8;"
             title="Tutup">
-            &times;
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 6l12 12M18 6L6 18" stroke-width="2" stroke-linecap="round"/>
+</svg>
         </button>
 
         <!-- Logo Co -->
@@ -157,7 +159,9 @@
             class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition cursor-pointer text-lg leading-none"
             style="position: absolute; top: 1.25rem; right: 1.25rem; width: 2rem; height: 2rem; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background-color: #f8fafc; border: none; cursor: pointer; color: #94a3b8;"
             title="Tutup">
-            &times;
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 6l12 12M18 6L6 18" stroke-width="2" stroke-linecap="round"/>
+</svg>
         </button>
 
         <!-- Logo Co -->
@@ -287,12 +291,20 @@
                         </template>
                         <template x-if="!isChecking && username && isAvailable">
                             <span class="text-emerald-600 font-semibold flex items-center gap-1">
-                                ✓ <span>Username tersedia</span>
+                                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="m5 12 4 4L19 6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+                                </svg>
+                                <span>Username tersedia</span>
                             </span>
                         </template>
+
                         <template x-if="!isChecking && !isAvailable && feedbackMsg">
                             <span class="text-rose-600 font-semibold flex items-center gap-1">
-                                ✕ <span x-text="feedbackMsg"></span>
+                                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10" stroke-width="2"></circle>
+                                    <path d="m15 9-6 6m0-6 6 6" stroke-width="2" stroke-linecap="round"></path>
+                                </svg>
+                                <span x-text="feedbackMsg"></span>
                             </span>
                         </template>
                     </div>
@@ -402,7 +414,9 @@
             class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition cursor-pointer text-lg leading-none"
             style="position: absolute; top: 1.25rem; right: 1.25rem; width: 2rem; height: 2rem; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background-color: #f8fafc; border: none; cursor: pointer; color: #94a3b8;"
             title="Tutup">
-            &times;
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 6l12 12M18 6L6 18" stroke-width="2" stroke-linecap="round"/>
+</svg>
         </button>
 
         <!-- Logo Co -->
@@ -494,7 +508,9 @@
             class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition cursor-pointer text-lg leading-none"
             style="position: absolute; top: 1.25rem; right: 1.25rem; width: 2rem; height: 2rem; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background-color: #f8fafc; border: none; cursor: pointer; color: #94a3b8;"
             title="Tutup">
-            &times;
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 6l12 12M18 6L6 18" stroke-width="2" stroke-linecap="round"/>
+</svg>
         </button>
 
         <!-- Logo Co -->
