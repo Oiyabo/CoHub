@@ -109,31 +109,9 @@
         <div class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
             @forelse($recentActivities as $item)
                 <div class="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors">
-                    <div class="flex items-center gap-3 min-w-0">
-                        @if($item['type'] === 'user')
-                            <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
-                                </svg>
-                            </div>
-                        @elseif($item['type'] === 'community')
-                            <div class="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l7 4v5c0 4.5-3 8.4-7 9-4-.6-7-4.5-7-9V7l7-4z"></path>
-                                </svg>
-                            </div>
-                        @else
-                            <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h6m-6 4h10M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z"></path>
-                                </svg>
-                            </div>
-                        @endif
-
-                        <div class="min-w-0">
-                            <p class="text-xs font-bold text-slate-900 truncate">{{ $item['actor'] }}</p>
-                            <p class="text-xs text-slate-500 truncate">{{ $item['action'] }}</p>
-                        </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-bold text-slate-900 truncate">{{ $item['actor'] }}</p>
+                        <p class="text-xs text-slate-500 truncate">{{ $item['action'] }}</p>
                     </div>
 
                     <span class="text-[11px] text-slate-400 shrink-0">{{ $item['time_short'] }}</span>
