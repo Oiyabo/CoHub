@@ -5,6 +5,7 @@ namespace Tests\Feature\Auth;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -65,7 +66,37 @@ class PasswordResetTest extends TestCase
 
             $response
                 ->assertSessionHasNoErrors()
-                ->assertRedirect(route('login'));
+                ->assertRedirect(route('dashboard', absolute: false))
+                ->assertCookie(Auth::guard('web')->getRecallerName());
+
+            $this->assertAuthenticatedAs($user);
+
+            return true;
+        });
+    }
+
+    public function test_blocked_user_is_not_logged_in_after_password_reset(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create(['is_blocked' => true]);
+
+        $this->post('/forgot-password', ['email' => $user->email]);
+
+        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+            $response = $this->post('/reset-password', [
+                'token' => $notification->token,
+                'email' => $user->email,
+                'password' => 'password',
+                'password_confirmation' => 'password',
+            ]);
+
+            $response
+                ->assertSessionHasErrors('email')
+                ->assertRedirect(route('login'))
+                ->assertCookieMissing(Auth::guard('web')->getRecallerName());
+
+            $this->assertGuest();
 
             return true;
         });

@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
-use Illuminate\View\View;
 
 class RegisteredUserController extends Controller
 {
@@ -30,47 +29,21 @@ class RegisteredUserController extends Controller
      */
     public function checkUsername(Request $request): JsonResponse
     {
-        // 1. Mode Generate Otomatis Berdasarkan Nama
         if ($request->has('name')) {
-            $name = trim($request->query('name', ''));
-            $base = Str::slug($name, '');
-            if (empty($base) || strlen($base) < 3) {
-                $base = 'user' . rand(100, 999);
-            }
-            $base = strtolower(substr($base, 0, 30));
-
-            $username = $base;
-            $counter = 1;
-            while (User::where('username', $username)->exists()) {
-                $username = $base . $counter;
-                $counter++;
-            }
-
             return response()->json([
-                'username' => $username,
+                'username' => $this->generateUniqueUsername((string) $request->query('name', '')),
                 'available' => true,
                 'message' => 'Username tersedia',
             ]);
         }
 
-        // 2. Mode Pengecekan Ketersediaan Username Manual
-        $username = strtolower(trim($request->query('username', '')));
-        if (strlen($username) < 3) {
+        $username = strtolower(trim((string) $request->query('username', '')));
+        $formatError = $this->validateUsernameFormat($username);
+
+        if ($formatError !== null) {
             return response()->json([
                 'available' => false,
-                'message' => 'Minimal 3 karakter.',
-            ]);
-        }
-        if (strlen($username) > 40) {
-            return response()->json([
-                'available' => false,
-                'message' => 'Maksimal 40 karakter.',
-            ]);
-        }
-        if (!preg_match('/^[a-z0-9_.]+$/', $username)) {
-            return response()->json([
-                'available' => false,
-                'message' => 'Hanya huruf, angka, titik (.), dan (_).',
+                'message' => $formatError,
             ]);
         }
 
@@ -89,23 +62,17 @@ class RegisteredUserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        // Fallback: Jika username tidak diisi, otomatis buat dari nama
-        if (!$request->filled('username') && $request->filled('name')) {
-            $base = Str::slug($request->name, '');
-            if (empty($base) || strlen($base) < 3) {
-                $base = 'user' . rand(100, 999);
-            }
-            $base = strtolower(substr($base, 0, 30));
-            $generatedUsername = $base;
-            $counter = 1;
-            while (User::where('username', $generatedUsername)->exists()) {
-                $generatedUsername = $base . $counter;
-                $counter++;
-            }
-            $request->merge(['username' => $generatedUsername]);
+        if ($request->filled('username')) {
+            $request->merge([
+                'username' => strtolower(trim((string) $request->input('username'))),
+            ]);
+        } elseif ($request->filled('name')) {
+            $request->merge([
+                'username' => $this->generateUniqueUsername((string) $request->input('name')),
+            ]);
         }
 
-        $request->validate([
+        $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'username' => [
                 'required',
@@ -113,9 +80,9 @@ class RegisteredUserController extends Controller
                 'min:3',
                 'max:40',
                 'regex:/^[a-zA-Z0-9_.]+$/',
-                'unique:'.User::class.',username',
+                'unique:' . User::class . ',username',
             ],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:' . User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ], [
             'username.required' => 'Username wajib diisi.',
@@ -126,18 +93,53 @@ class RegisteredUserController extends Controller
         ]);
 
         $user = User::create([
-            'name' => $request->name,
-            'username' => strtolower($request->username),
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
+            'name' => $validated['name'],
+            'username' => strtolower($validated['username']),
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
         ]);
 
         event(new Registered($user));
 
-        Auth::login($user);
+        Auth::login($user, remember: true);
 
         $request->session()->regenerate();
 
         return redirect(route('dashboard', absolute: false));
+    }
+
+    /**
+     * Generate a unique lowercase username from a display name.
+     */
+    private function generateUniqueUsername(string $name): string
+    {
+        $base = Str::slug(trim($name), '');
+        if ($base === '' || strlen($base) < 3) {
+            $base = 'user' . random_int(100, 999);
+        }
+
+        $base = strtolower(substr($base, 0, 30));
+        $username = $base;
+        $counter = 1;
+
+        while (User::where('username', $username)->exists()) {
+            $username = $base . $counter;
+            $counter++;
+        }
+
+        return $username;
+    }
+
+    /**
+     * Validate manual username format and return an error message if invalid.
+     */
+    private function validateUsernameFormat(string $username): ?string
+    {
+        return match (true) {
+            strlen($username) < 3 => 'Minimal 3 karakter.',
+            strlen($username) > 40 => 'Maksimal 40 karakter.',
+            !preg_match('/^[a-z0-9_.]+$/', $username) => 'Hanya huruf, angka, titik (.), dan (_).',
+            default => null,
+        };
     }
 }

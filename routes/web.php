@@ -26,7 +26,7 @@ Route::get('/dashboard', function (Request $request) {
     $posts = PostFeed::get($tab);
 
     return view('dashboard', compact('posts', 'tab'));
-})->middleware(['auth', 'verified'])->name('dashboard');
+})->middleware(['auth'])->name('dashboard');
 
 Route::get('/@{user:username}', [ProfileController::class, 'show'])
     ->name('profile.show');
