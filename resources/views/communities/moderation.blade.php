@@ -216,6 +216,10 @@
                 @if($tab === 'queue' && $sort !== 'latest')
                     <input type="hidden" name="sort" value="{{ $sort }}">
                 @endif
+                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <circle cx="11" cy="11" r="7" stroke-width="2"></circle>
+                    <path d="m16 16 4 4" stroke-width="2" stroke-linecap="round"></path>
+                </svg>
                 <input type="text"
                        name="search"
                        value="{{ $search }}"
@@ -232,6 +236,9 @@
                         <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none bg-slate-100 text-slate-600">
                             {{ $typeCounts[$typeFilter] ?? 0 }}
                         </span>
+                        <svg class="w-3.5 h-3.5 text-slate-400 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9 6 6 6-6"></path>
+                        </svg>
                     </button>
 
                     <div x-show="open"
@@ -255,7 +262,13 @@
                         <button type="button"
                                 @click="open = !open"
                                 class="px-3.5 py-2.5 rounded-2xl border border-slate-200/80 bg-white hover:border-slate-300 text-xs font-semibold text-slate-700 shadow-2xs inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors">
+                            <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7h12M3 12h9m-9 5h6m7-9v10m0 0-3-3m3 3 3-3"></path>
+                            </svg>
                             <span>{{ $sortOptions[$sort] ?? 'Terbaru' }}</span>
+                            <svg class="w-3.5 h-3.5 text-slate-400 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9 6 6 6-6"></path>
+                            </svg>
                         </button>
 
                         <div x-show="open"

@@ -29,6 +29,10 @@
 
         <form method="GET" action="{{ route('admin.communities.index') }}"
               class="bg-white rounded-2xl border border-slate-200/80 px-4 py-2.5 shadow-2xs flex items-center gap-2.5">
+            <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="7" stroke-width="2"></circle>
+                <path d="m16 16 4 4" stroke-width="2" stroke-linecap="round"></path>
+            </svg>
             <input type="text"
                    name="search"
                    value="{{ $search }}"
