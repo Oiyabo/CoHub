@@ -9,6 +9,11 @@ class CommunityPolicy
 {
     public function before(User $user, string $ability): ?bool
     {
+        // Pengelolaan link undangan privat hanya milik owner dan moderator komunitas (bukan role admin global).
+        if ($ability === 'manageInvites') {
+            return null;
+        }
+
         if ($user->isAdmin()) {
             return true;
         }
@@ -52,5 +57,11 @@ class CommunityPolicy
     public function moderate(User $user, Community $community): bool
     {
         return $user->isAuthorizedOf($community->id);
+    }
+
+    public function manageInvites(User $user, Community $community): bool
+    {
+        return (int) $user->id === (int) $community->created_by
+            || $user->isAuthorizedOf($community->id);
     }
 }

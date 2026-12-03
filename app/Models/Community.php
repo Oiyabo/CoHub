@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 
 class Community extends Model
@@ -64,6 +65,18 @@ class Community extends Model
             ->using(CommunityMember::class)
             ->withPivot('role')
             ->withTimestamps();
+    }
+
+    public function invites(): HasMany
+    {
+        return $this->hasMany(CommunityInvite::class);
+    }
+
+    public function activeInvite(): HasOne
+    {
+        return $this->hasOne(CommunityInvite::class)
+            ->active()
+            ->latestOfMany();
     }
 
     public function isModerator(?User $user): bool

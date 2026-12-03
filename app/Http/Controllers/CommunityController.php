@@ -150,6 +150,10 @@ class CommunityController extends Controller
                 ->count();
         }
 
+        $activeInvite = ($user && $user->can('manageInvites', $community) && SafeSchema::hasTable('community_invites'))
+            ? $community->activeInvite()->first()
+            : null;
+
         return view('communities.show', compact(
             'community',
             'posts',
@@ -160,7 +164,8 @@ class CommunityController extends Controller
             'members',
             'rules',
             'about',
-            'openModerationCount'
+            'openModerationCount',
+            'activeInvite'
         ));
     }
 
@@ -169,7 +174,11 @@ class CommunityController extends Controller
         Gate::authorize('manageRules', $community);
         $community->loadMissing(['moderators', 'members']);
 
-        return view('communities.edit', compact('community'));
+        $activeInvite = ($request->user()?->can('manageInvites', $community) && SafeSchema::hasTable('community_invites'))
+            ? $community->activeInvite()->first()
+            : null;
+
+        return view('communities.edit', compact('community', 'activeInvite'));
     }
 
     public function lookupModerator(Request $request, Community $community): JsonResponse
@@ -294,28 +303,78 @@ class CommunityController extends Controller
 
     public function checkName(Request $request): JsonResponse
     {
-        $name = strtolower(trim($request->query('name', '')));
+        $name = strtolower(trim((string) $request->query('name', '')));
+        $currentId = $request->query('current_id');
+
         if (strlen($name) < 3) {
             return response()->json([
+                'valid' => false,
                 'available' => false,
-                'message' => 'Minimal 3 karakter.',
+                'normalized' => $name,
+                'code' => 'too_short',
+                'message' => 'Nama komunitas minimal 3 karakter.',
+                'suggestion' => null,
             ]);
         }
+
+        if (strlen($name) > 50) {
+            return response()->json([
+                'valid' => false,
+                'available' => false,
+                'normalized' => $name,
+                'code' => 'too_long',
+                'message' => 'Nama komunitas maksimal 50 karakter.',
+                'suggestion' => null,
+            ]);
+        }
+
         if (! preg_match('/^[a-z0-9_-]+$/', $name)) {
             return response()->json([
+                'valid' => false,
                 'available' => false,
-                'message' => 'Hanya huruf, angka, (-), dan (_).',
+                'normalized' => $name,
+                'code' => 'invalid_format',
+                'message' => 'Hanya huruf kecil, angka, tanda strip (-), atau garis bawah (_).',
+                'suggestion' => null,
             ]);
         }
-        $currentId = $request->query('current_id');
-        $exists = Community::where('name', $name)
-            ->when($currentId, fn ($q) => $q->where('id', '!=', $currentId))
+
+        $ignoreId = $currentId ? (int) $currentId : null;
+        $exists = Community::query()
+            ->whereRaw('LOWER(name) = ?', [$name])
+            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
             ->exists();
 
+        $suggestion = $exists ? $this->suggestAvailableCommunityName($name, $ignoreId) : null;
+
         return response()->json([
+            'valid' => true,
             'available' => ! $exists,
-            'message' => $exists ? 'Nama sudah terpakai!' : 'Nama tersedia',
+            'normalized' => $name,
+            'code' => $exists ? 'taken' : 'available',
+            'message' => $exists
+                ? "c/{$name} sudah terpakai."
+                : "c/{$name} tersedia dan siap digunakan.",
+            'suggestion' => $suggestion,
         ]);
+    }
+
+    private function suggestAvailableCommunityName(string $base, ?int $ignoreId = null): ?string
+    {
+        $prefix = substr($base, 0, 44);
+        for ($suffix = 2; $suffix <= 20; $suffix++) {
+            $candidate = "{$prefix}-{$suffix}";
+            $taken = Community::query()
+                ->whereRaw('LOWER(name) = ?', [$candidate])
+                ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
+                ->exists();
+
+            if (! $taken) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     public function moderatorsIndex(Community $community): RedirectResponse

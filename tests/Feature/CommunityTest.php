@@ -849,4 +849,335 @@ class CommunityTest extends TestCase
         \Illuminate\Support\Facades\Storage::disk('public')->assertMissing('community-banners/bn.webp');
         \Illuminate\Support\Facades\Storage::disk('public')->assertMissing('post-images/p1.webp');
     }
+
+    public function test_check_name_validates_length_format_case_insensitivity_and_returns_suggestion(): void
+    {
+        $user = User::factory()->create();
+
+        Community::create([
+            'name' => 'laravel-indo',
+            'category' => 'Teknologi',
+            'created_by' => $user->id,
+        ]);
+
+        // Terlalu pendek
+        $this->actingAs($user)
+            ->getJson(route('communities.check-name', ['name' => 'ab']))
+            ->assertOk()
+            ->assertJson(['valid' => false, 'available' => false, 'code' => 'too_short']);
+
+        // Terlalu panjang (> 50)
+        $this->actingAs($user)
+            ->getJson(route('communities.check-name', ['name' => str_repeat('a', 51)]))
+            ->assertOk()
+            ->assertJson(['valid' => false, 'available' => false, 'code' => 'too_long']);
+
+        // Format tidak valid
+        $this->actingAs($user)
+            ->getJson(route('communities.check-name', ['name' => 'laravel@indo']))
+            ->assertOk()
+            ->assertJson(['valid' => false, 'available' => false, 'code' => 'invalid_format']);
+
+        // Case-insensitive duplicate + saran nama
+        $this->actingAs($user)
+            ->getJson(route('communities.check-name', ['name' => 'Laravel-Indo']))
+            ->assertOk()
+            ->assertJson([
+                'valid' => true,
+                'available' => false,
+                'code' => 'taken',
+                'suggestion' => 'laravel-indo-2',
+            ]);
+
+        // Ignore current_id pada mode edit
+        $comm = Community::where('name', 'laravel-indo')->firstOrFail();
+        $this->actingAs($user)
+            ->getJson(route('communities.check-name', ['name' => 'laravel-indo', 'current_id' => $comm->id]))
+            ->assertOk()
+            ->assertJson(['valid' => true, 'available' => true, 'code' => 'available']);
+
+        // Store mencegah nama duplikat beda kapitalisasi
+        $this->actingAs($user)
+            ->post(route('communities.store'), [
+                'name' => 'Laravel-Indo',
+                'category' => 'Teknologi',
+            ])
+            ->assertSessionHasErrors('name');
+    }
+
+    public function test_public_community_page_hides_public_badge_and_adjusts_post_and_mod_ui_per_role(): void
+    {
+        $creator = User::factory()->create();
+        $moderator = User::factory()->create();
+        $member = User::factory()->create();
+        $nonMember = User::factory()->create();
+
+        $comm = Community::create([
+            'name' => 'publik-bersih',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+            'is_private' => false,
+        ]);
+        $comm->members()->attach($creator->id, ['role' => 'admin']);
+        $comm->members()->attach($moderator->id, ['role' => 'moderator']);
+        $comm->members()->attach($member->id, ['role' => 'member']);
+
+        // Guest: tidak melihat badge Publik maupun ketiga UI Buat Post
+        $guestRes = $this->get(route('communities.show', $comm->name))->assertOk();
+        $guestRes->assertDontSee('px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600', false)
+            ->assertDontSee('px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50', false)
+            ->assertDontSee('Mulai obrolan di')
+            ->assertDontSee('Buat Post Sekarang')
+            ->assertDontSee('Masuk untuk Membuat Post')
+            ->assertDontSee("open-create-post', { communityId", false);
+
+        // Non-member: tidak melihat badge Publik maupun ketiga UI Buat Post
+        $nonMemberRes = $this->actingAs($nonMember)->get(route('communities.show', $comm->name))->assertOk();
+        $nonMemberRes->assertDontSee('px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600', false)
+            ->assertDontSee('px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50', false)
+            ->assertDontSee('Mulai obrolan di')
+            ->assertDontSee('Buat Post Sekarang')
+            ->assertDontSee("open-create-post', { communityId", false);
+
+        // Member: UI Buat Post atas dihapus, tersisa 2 trigger di composer bar & 1 di empty CTA (total 3)
+        $memberRes = $this->actingAs($member)->get(route('communities.show', $comm->name))->assertOk();
+        $memberRes->assertDontSee('px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600', false)
+            ->assertDontSee('px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50', false)
+            ->assertSee('Mulai obrolan di')
+            ->assertSee('Buat Post Sekarang');
+        $this->assertSame(3, substr_count($memberRes->getContent(), "open-create-post', { communityId"));
+
+        // Moderator: melihat pill gabungan Moderasi & Atur serta tidak ada Buat Post di header atas
+        $modRes = $this->actingAs($moderator)->get(route('communities.show', $comm->name))->assertOk();
+        $modRes->assertDontSee('px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600', false)
+            ->assertDontSee('px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50', false)
+            ->assertDontSee('Ruang Moderasi')
+            ->assertSee('Moderasi')
+            ->assertSee('Atur')
+            ->assertSee('Mulai obrolan di');
+        $this->assertSame(3, substr_count($modRes->getContent(), "open-create-post', { communityId"));
+    }
+
+    public function test_community_invite_management_supports_public_and_private_and_restricts_to_owner_and_moderators(): void
+    {
+        $owner = User::factory()->create();
+        $moderator = User::factory()->create();
+        $member = User::factory()->create();
+        $outsider = User::factory()->create();
+        $globalAdmin = User::factory()->create(['role' => 'admin']);
+
+        $privateComm = Community::create([
+            'name' => 'privat-invite-mgmt',
+            'category' => 'Teknologi',
+            'created_by' => $owner->id,
+            'is_private' => true,
+        ]);
+        $privateComm->members()->attach($owner->id, ['role' => 'admin']);
+        $privateComm->members()->attach($moderator->id, ['role' => 'moderator']);
+        $privateComm->members()->attach($member->id, ['role' => 'member']);
+
+        $publicComm = Community::create([
+            'name' => 'publik-invite-mgmt',
+            'category' => 'Teknologi',
+            'created_by' => $owner->id,
+            'is_private' => false,
+        ]);
+        $publicComm->members()->attach($owner->id, ['role' => 'admin']);
+
+        // Global admin (bukan owner/moderator komunitas ini), member, dan outsider ditolak 403
+        foreach ([$globalAdmin, $member, $outsider] as $actor) {
+            $this->actingAs($actor)
+                ->postJson(route('communities.invites.store', $privateComm->name))
+                ->assertForbidden();
+
+            $this->actingAs($actor)
+                ->postJson(route('communities.invites.store', $publicComm->name))
+                ->assertForbidden();
+        }
+
+        // Global admin tetap boleh buka halaman edit komunitas, tetapi tidak melihat bagian pengelolaan link undangan
+        $this->actingAs($globalAdmin)
+            ->get(route('communities.edit', $privateComm->name))
+            ->assertOk()
+            ->assertDontSee('Link Undangan Komunitas');
+
+        // Komunitas publik sekarang juga dapat membuat link undangan dan dipakai outsider untuk bergabung
+        $publicInviteRes = $this->actingAs($owner)
+            ->postJson(route('communities.invites.store', $publicComm->name))
+            ->assertOk()
+            ->assertJsonPath('success', true);
+        $publicToken = $publicInviteRes->json('invite.token');
+
+        $this->actingAs($owner)
+            ->get(route('communities.show', $publicComm->name))
+            ->assertOk()
+            ->assertSee('Tautan Undangan')
+            ->assertSee($publicToken);
+
+        $this->actingAs($outsider)
+            ->get(route('communities.invites.show', $publicToken))
+            ->assertOk()
+            ->assertSee('Undangan Komunitas');
+
+        $this->actingAs($outsider)
+            ->post(route('communities.invites.accept', $publicToken))
+            ->assertRedirect(route('communities.show', $publicComm->name));
+        $this->assertTrue($publicComm->fresh()->isMember($outsider));
+
+        // Moderator komunitas privat boleh membuat link undangan dengan default kedaluwarsa 7 hari
+        $modRes = $this->actingAs($moderator)
+            ->postJson(route('communities.invites.store', $privateComm->name))
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $firstInvite = \App\Models\CommunityInvite::findOrFail($modRes->json('invite.id'));
+        $this->assertNotNull($firstInvite->expires_at);
+        $this->assertTrue($firstInvite->expires_at->between(now()->addDays(6), now()->addDays(8)));
+
+        // Owner membuat ulang link -> link lama otomatis dicabut
+        $ownerRes = $this->actingAs($owner)
+            ->postJson(route('communities.invites.store', $privateComm->name), [
+                'expiry' => '1d',
+                'max_uses' => 5,
+            ])
+            ->assertOk();
+
+        $this->assertNotNull($firstInvite->fresh()->revoked_at);
+        $secondInviteId = $ownerRes->json('invite.id');
+
+        // Global admin tidak bisa mencabut link undangan
+        $this->actingAs($globalAdmin)
+            ->deleteJson(route('communities.invites.destroy', [$privateComm->name, $secondInviteId]))
+            ->assertForbidden();
+
+        // Owner dapat mencabut link undangan
+        $this->actingAs($owner)
+            ->deleteJson(route('communities.invites.destroy', [$privateComm->name, $secondInviteId]))
+            ->assertOk();
+        $this->assertNotNull(\App\Models\CommunityInvite::find($secondInviteId)->revoked_at);
+    }
+
+    public function test_private_community_invite_accept_and_guest_registration_flow(): void
+    {
+        $owner = User::factory()->create();
+        $comm = Community::create([
+            'name' => 'privat-invite-flow',
+            'description' => 'Grup internal khusus riset.',
+            'category' => 'Teknologi',
+            'created_by' => $owner->id,
+            'is_private' => true,
+        ]);
+        $comm->members()->attach($owner->id, ['role' => 'admin']);
+
+        $invite = $comm->invites()->create([
+            'created_by' => $owner->id,
+            'token' => \App\Models\CommunityInvite::generateToken(),
+            'expires_at' => now()->addDays(7),
+            'max_uses' => 1,
+        ]);
+
+        // Guest membuka halaman undangan: melihat preview aman (tanpa bocor konten privat) & url.intended terset
+        $previewRes = $this->get(route('communities.invites.show', $invite->token));
+        $previewRes->assertOk()
+            ->assertSee('c/' . $comm->name)
+            ->assertSee('Undangan Komunitas Privat');
+        $this->assertSame(route('communities.invites.show', $invite->token), session('url.intended'));
+
+        // Guest yang mendaftar diarahkan kembali ke halaman undangan
+        $registerRes = $this->post('/register', [
+            'name' => 'Calon Anggota',
+            'username' => 'calon_anggota',
+            'email' => 'calon@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ]);
+        $registerRes->assertRedirect(route('communities.invites.show', $invite->token));
+
+        $newUser = User::where('email', 'calon@example.com')->firstOrFail();
+
+        // Terima undangan -> berhasil bergabung ke komunitas privat & kuota terpakai 1
+        $this->actingAs($newUser)
+            ->post(route('communities.invites.accept', $invite->token))
+            ->assertRedirect(route('communities.show', $comm->name));
+
+        $this->assertTrue($comm->fresh()->isMember($newUser));
+        $this->assertSame(1, $invite->fresh()->uses_count);
+
+        // User lain membuka link yang kuotanya sudah penuh (max_uses = 1) -> status 410
+        $secondUser = User::factory()->create();
+        $this->actingAs($secondUser)
+            ->get(route('communities.invites.show', $invite->token))
+            ->assertStatus(410)
+            ->assertSee('Undangan Tidak Berlaku');
+
+        // Link kedaluwarsa -> status 410
+        $expiredInvite = $comm->invites()->create([
+            'created_by' => $owner->id,
+            'token' => \App\Models\CommunityInvite::generateToken(),
+            'expires_at' => now()->subMinute(),
+        ]);
+        $this->actingAs($secondUser)
+            ->get(route('communities.invites.show', $expiredInvite->token))
+            ->assertStatus(410);
+
+        // Token tidak ada -> 404
+        $this->get(route('communities.invites.show', 'token-tidak-ada'))
+            ->assertNotFound();
+    }
+
+    public function test_non_member_and_guest_see_default_avatar_and_banner_for_private_community(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        \Illuminate\Support\Facades\Storage::disk('public')->put('community-avatars/privat-pp.webp', 'pp');
+        \Illuminate\Support\Facades\Storage::disk('public')->put('community-banners/privat-bn.webp', 'bn');
+        \Illuminate\Support\Facades\Storage::disk('public')->put('community-avatars/publik-pp.webp', 'pp2');
+        \Illuminate\Support\Facades\Storage::disk('public')->put('community-banners/publik-bn.webp', 'bn2');
+
+        $owner = User::factory()->create();
+        $member = User::factory()->create();
+        $nonMember = User::factory()->create();
+
+        $privateComm = Community::create([
+            'name' => 'privat-visual',
+            'created_by' => $owner->id,
+            'is_private' => true,
+            'avatar_path' => 'community-avatars/privat-pp.webp',
+            'banner_path' => 'community-banners/privat-bn.webp',
+        ]);
+        $privateComm->members()->attach($owner->id, ['role' => 'admin']);
+        $privateComm->members()->attach($member->id, ['role' => 'member']);
+
+        $publicComm = Community::create([
+            'name' => 'publik-visual',
+            'created_by' => $owner->id,
+            'is_private' => false,
+            'avatar_path' => 'community-avatars/publik-pp.webp',
+            'banner_path' => 'community-banners/publik-bn.webp',
+        ]);
+        $publicComm->members()->attach($owner->id, ['role' => 'admin']);
+
+        // Guest melihat komunitas privat -> memakai banner & PP default (tidak ada URL gambar custom)
+        $guestRes = $this->get(route('communities.show', $privateComm->name))->assertOk();
+        $guestRes->assertDontSee($privateComm->avatar_url, false)
+            ->assertDontSee($privateComm->banner_url, false)
+            ->assertSee('bg-purple-200/40', false)
+            ->assertSee('PR');
+
+        // Non-member melihat komunitas privat -> memakai banner & PP default
+        $nonMemberRes = $this->actingAs($nonMember)->get(route('communities.show', $privateComm->name))->assertOk();
+        $nonMemberRes->assertDontSee($privateComm->avatar_url, false)
+            ->assertDontSee($privateComm->banner_url, false)
+            ->assertSee('bg-purple-200/40', false)
+            ->assertSee('PR');
+
+        // Member komunitas privat tetap melihat banner & PP asli komunitas
+        $memberRes = $this->actingAs($member)->get(route('communities.show', $privateComm->name))->assertOk();
+        $memberRes->assertSee($privateComm->avatar_url, false)
+            ->assertSee($privateComm->banner_url, false);
+
+        // Non-member pada komunitas publik tetap melihat banner & PP asli
+        $publicRes = $this->actingAs($nonMember)->get(route('communities.show', $publicComm->name))->assertOk();
+        $publicRes->assertSee($publicComm->avatar_url, false)
+            ->assertSee($publicComm->banner_url, false);
+    }
 }

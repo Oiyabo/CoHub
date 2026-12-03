@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\CommunityController;
+use App\Http\Controllers\CommunityInviteController;
 use App\Http\Controllers\ModerationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SavedPostController;
@@ -95,11 +96,14 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
 Route::get('/communities', [CommunityController::class, 'index'])->name('communities.index');
 Route::get('/explore', [CommunityController::class, 'index'])->name('communities.explore');
+Route::get('/invite/{token}', [CommunityInviteController::class, 'show'])->name('communities.invites.show');
 
 Route::middleware('auth')->group(function () {
     Route::get('/api/communities/check-name', [CommunityController::class, 'checkName'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:60,1')
         ->name('communities.check-name');
+
+    Route::post('/invite/{token}/accept', [CommunityInviteController::class, 'accept'])->name('communities.invites.accept');
 
     Route::get('/communities/create', [CommunityController::class, 'create'])->name('communities.create');
     Route::post('/communities', [CommunityController::class, 'store'])->name('communities.store');
@@ -109,6 +113,9 @@ Route::middleware('auth')->group(function () {
 
     Route::put('/c/{community:name}', [CommunityController::class, 'update'])->name('communities.update');
     Route::delete('/c/{community:name}', [CommunityController::class, 'destroy'])->name('communities.destroy');
+
+    Route::post('/c/{community:name}/invites', [CommunityInviteController::class, 'store'])->name('communities.invites.store');
+    Route::delete('/c/{community:name}/invites/{invite}', [CommunityInviteController::class, 'destroy'])->name('communities.invites.destroy');
 
     Route::put('/c/{community:name}/about', [CommunityController::class, 'updateAbout'])->name('communities.about.update');
 

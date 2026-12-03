@@ -2,11 +2,11 @@
 <div x-show="createPostOpen" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0"
     x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150"
     x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
-    class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs p-4 sm:p-6 flex items-start sm:items-center justify-center"
+    class="fixed inset-0 z-50 overflow-hidden bg-slate-900/50 backdrop-blur-xs p-4 sm:p-6 flex items-center justify-center"
     style="display: none;">
 
     <div @click.away="createPostOpen = false"
-        class="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-slate-100 transform transition-all relative my-auto max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-3rem)] flex flex-col">
+        class="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-slate-100 transform transition-all relative my-auto max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-3rem)] flex flex-col overflow-hidden">
 
         <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
             <h3 class="text-base font-bold text-slate-800">Buat postingan</h3>
@@ -19,7 +19,7 @@
             </button>
         </div>
 
-        <form action="{{ route('posts.store') }}" method="POST" enctype="multipart/form-data" class="mt-4 space-y-4 overflow-y-auto flex-1 pr-1 overscroll-contain"
+        <form action="{{ route('posts.store') }}" method="POST" enctype="multipart/form-data" class="mt-4 space-y-4 overflow-y-auto overflow-x-hidden flex-1 min-w-0 overscroll-contain no-scrollbar"
               x-data="{ content: @js(old('content', '')), submitting: false, submitAction: 'publish', ...postImageUpload() }"
               @submit="if (submitting) { $event.preventDefault(); return; } submitAction = $event.submitter?.dataset?.submitAction || 'publish'; setTimeout(() => { submitting = true; }, 0)"
               @pageshow.window="submitting = false"
@@ -151,14 +151,15 @@
                 <p class="text-[10px] text-slate-400 mt-1"
                    x-text="images.length + ' / 5 gambar dipilih'"></p>
 
-                <div class="grid grid-cols-3 gap-2 mt-3">
+                <div x-show="images.length > 0" style="display: none;"
+                     class="flex items-center gap-2.5 mt-3 pt-1 pb-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain">
                     <template x-for="(item, index) in images" :key="item.url">
-                        <div class="relative">
+                        <div class="relative shrink-0 w-28 sm:w-32">
                             <img :src="item.url" alt="Pratinjau gambar"
                                  class="w-full h-24 object-cover rounded-xl border border-slate-200">
                             <button type="button" @click="removeImage(index)"
                                     aria-label="Hapus gambar"
-                                    class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-slate-800 text-white flex items-center justify-center hover:bg-red-600 transition-colors">
+                                    class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/80 text-white flex items-center justify-center hover:bg-red-600 shadow-xs transition-colors cursor-pointer">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path d="M6 6l12 12M18 6L6 18" stroke-width="2" stroke-linecap="round"></path>
                                 </svg>
@@ -221,12 +222,12 @@
     x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
     x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100"
     x-transition:leave-end="opacity-0"
-    class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs p-4 sm:p-6 flex items-start sm:items-center justify-center"
+    class="fixed inset-0 z-50 overflow-hidden bg-slate-900/50 backdrop-blur-xs p-4 sm:p-6 flex items-center justify-center"
     style="display: none;" x-data="modalCommunityForm()"
     x-init="{{ ($isModalCommunity && $errors->any()) ? 'createCommunityOpen = true' : '' }}">
 
     <div @click.away="createCommunityOpen = false"
-        class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-100 transform transition-all relative my-auto max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-3rem)] flex flex-col">
+        class="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-100 transform transition-all relative my-auto max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-3rem)] flex flex-col overflow-hidden">
 
         <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
             <h3 class="text-base font-bold text-slate-900">Buat komunitas baru</h3>
@@ -240,7 +241,7 @@
         </div>
 
         <form action="{{ route('communities.store') }}" method="POST" enctype="multipart/form-data"
-            class="mt-3 space-y-4 overflow-y-auto flex-1 pr-1 overscroll-contain">
+            class="mt-3 space-y-3 overflow-y-auto overflow-x-hidden flex-1 min-w-0 overscroll-contain no-scrollbar">
             @csrf
             <input type="hidden" name="_community_form" value="modal">
 
@@ -249,7 +250,7 @@
 
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden shadow-2xs">
                     <div class="relative w-full bg-gradient-to-r from-blue-100 via-indigo-100 to-purple-100 overflow-hidden"
-                         style="height: 110px; min-height: 110px; max-height: 110px;"
+                         style="height: 84px; min-height: 84px; max-height: 84px;"
                          @dragover.prevent="isDraggingBanner = true"
                          @dragenter.prevent="isDraggingBanner = true"
                          @dragleave.prevent="isDraggingBanner = false"
@@ -283,11 +284,11 @@
                         </div>
                     </div>
 
-                    <div class="px-4 pb-3 pt-0">
-                        <div class="flex items-end justify-between gap-3 -mt-8 relative z-10">
+                    <div class="px-4 pb-2.5 pt-0">
+                        <div class="flex items-end justify-between gap-3 -mt-7 relative z-10">
                             <div class="flex items-end gap-3 min-w-0">
                                 <div class="relative rounded-2xl bg-white p-1 shadow-md border border-slate-200 shrink-0"
-                                     style="width: 66px; height: 66px; min-width: 66px; min-height: 66px; max-width: 66px; max-height: 66px;">
+                                     style="width: 58px; height: 58px; min-width: 58px; min-height: 58px; max-width: 58px; max-height: 58px;">
 
                                     <input type="file" name="avatar" x-ref="modalAvatarInput"
                                         accept="image/png,image/jpeg,image/webp" class="sr-only"
@@ -394,26 +395,7 @@
                 </div>
             </div>
 
-            <div>
-                <label class="block text-xs font-bold text-slate-800 mb-1">Nama komunitas</label>
-                <div class="relative flex items-center">
-                    <span class="absolute left-3.5 text-xs text-slate-400 font-bold">c/</span>
-                    <input type="text" name="name" x-model="name" @input.debounce.350ms="checkName()"
-                        placeholder="laravel-indonesia" required
-                        class="w-full pl-8 pr-32 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors">
-
-                    <span x-show="checking" class="absolute right-3 text-[10px] text-slate-400"
-                        style="display: none;">Mengecek...</span>
-                    <span x-show="!checking && statusText"
-                        :class="isAvailable ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'"
-                        class="absolute right-3 px-2 py-0.5 rounded-md text-[10px] font-semibold" x-text="statusText"
-                        style="display: none;"></span>
-                </div>
-                <p class="text-[10px] text-slate-400 mt-1">Gunakan huruf kecil, angka, atau strip (-).</p>
-                @if($isModalCommunity && $errors->has('name'))
-                    <p class="text-xs text-rose-600 mt-1">{{ $errors->first('name') }}</p>
-                @endif
-            </div>
+            @include('communities.partials.name-field', ['showError' => $isModalCommunity])
 
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">
@@ -444,13 +426,13 @@
                 @endif
             </div>
 
-            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 shrink-0">
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button type="button" @click="createCommunityOpen = false"
                     class="px-5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 rounded-full bg-slate-100 hover:bg-slate-200 transition cursor-pointer">
                     Batal
                 </button>
-                <button type="submit" :disabled="!isAvailable && name.length >= 3"
-                    class="px-6 py-2 rounded-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white font-semibold text-xs shadow-xs transition cursor-pointer">
+                <button type="submit" :disabled="checking || !isAvailable"
+                    class="px-6 py-2 rounded-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-xs shadow-xs transition cursor-pointer">
                     Buat Komunitas
                 </button>
             </div>
@@ -534,40 +516,18 @@
 <script>
     function modalCommunityForm() {
         return {
-            name: @js($isModalCommunity ? old('name', '') : ''),
-            checking: false,
-            isAvailable: true,
-            statusText: '',
             bannerExpanded: false,
+            ...window.communityNameChecker({
+                initialName: @js($isModalCommunity ? old('name', '') : ''),
+                checkUrl: @js(route('communities.check-name')),
+            }),
             ...window.communityVisualUpload({
                 avatarInputRef: 'modalAvatarInput',
                 bannerInputRef: 'modalBannerInput',
             }),
 
             init() {
-                if (this.name.length >= 3) {
-                    this.checkName();
-                }
-            },
-
-            checkName() {
-                if (this.name.length < 3) {
-                    this.statusText = '';
-                    this.isAvailable = false;
-                    return;
-                }
-                this.checking = true;
-                fetch(`{{ route('communities.check-name') }}?name=${encodeURIComponent(this.name)}`)
-                    .then(r => r.json())
-                    .then(d => {
-                        this.isAvailable = d.available;
-                        this.statusText = d.available ? 'Nama tersedia' : 'Terpakai';
-                    })
-                    .catch(() => {
-                        this.isAvailable = false;
-                        this.statusText = 'Gagal cek';
-                    })
-                    .finally(() => { this.checking = false; });
+                this.initNameChecker();
             },
         };
     }

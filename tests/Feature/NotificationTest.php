@@ -426,8 +426,12 @@ class NotificationTest extends TestCase
             ->deleteJson(route('communities.moderators.remove', [$community->name, $newModCandidate->id]))
             ->assertOk();
 
-        $this->assertCount(2, $existingMod->fresh()->notifications);
-        $this->assertSame('remove_moderator', $existingMod->fresh()->notifications->last()->data['action_type']);
+        $notifications = $existingMod->fresh()->notifications;
+        $this->assertCount(2, $notifications);
+        $this->assertEqualsCanonicalizing(
+            ['add_moderator', 'remove_moderator'],
+            $notifications->pluck('data.action_type')->all()
+        );
 
         // Calon mod yang baru saja dicopot (kini member biasa) tidak menerima notifikasi moderasi
         $this->assertCount(0, $newModCandidate->fresh()->notifications);

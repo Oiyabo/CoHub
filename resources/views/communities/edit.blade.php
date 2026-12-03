@@ -111,7 +111,7 @@
 
                 <a href="{{ route('communities.moderation.index', $community->name) }}"
                     class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition shadow-2xs">
-                    <span>Ruang Moderasi</span>
+                    <span>Moderasi</span>
                     <span class="text-blue-400">&rarr;</span>
                 </a>
 
@@ -132,11 +132,19 @@
             </div>
         @endif
 
+        @if(session('error'))
+            <div class="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-2xl flex items-center gap-2 shadow-2xs">
+                <span>{{ session('error') }}</span>
+            </div>
+        @endif
+
         @can('update', $community)
             @include('communities.partials.edit-main-form')
         @else
             @include('communities.partials.edit-moderator-form')
         @endcan
+
+        @include('communities.partials.edit-invites-card')
 
         @include('communities.partials.edit-delete-modal')
 

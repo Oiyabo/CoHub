@@ -125,53 +125,17 @@
 
         <!-- 2. NAMA KOMUNITAS & KATEGORI KOMUNITAS -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div x-data="{
-                    commName: @js(old('name', $community->name)),
-                    initialName: @js($community->name),
-                    checking: false,
-                    isAvailable: true,
-                    statusText: 'Unik',
-                    checkCommunityName() {
-                        const val = this.commName.trim().toLowerCase();
-                        if (val === this.initialName.toLowerCase()) {
-                            this.isAvailable = true;
-                            this.statusText = 'Unik';
-                            return;
-                        }
-                        if (val.length < 3) {
-                            this.isAvailable = false;
-                            this.statusText = 'Min. 3';
-                            return;
-                        }
-                        this.checking = true;
-                        fetch(`{{ route('communities.check-name') }}?name=${encodeURIComponent(val)}&current_id={{ $community->id }}`)
-                            .then(r => r.json())
-                            .then(d => {
-                                this.isAvailable = d.available;
-                                this.statusText = d.available ? 'Tersedia' : 'Dipakai';
-                            })
-                            .catch(() => {
-                                this.isAvailable = true;
-                                this.statusText = '';
-                            })
-                            .finally(() => { this.checking = false; });
-                    }
-                }">
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Nama komunitas</label>
-                <div class="relative flex items-center">
-                    <span class="absolute left-3.5 text-xs text-slate-400 font-semibold">c/</span>
-                    <input type="text" name="name" x-model="commName" @input.debounce.350ms="checkCommunityName()" required
-                        class="w-full pl-8 pr-24 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500">
-                    <span x-show="checking" class="absolute right-3 text-[10px] text-slate-400" style="display: none;">Cek...</span>
-                    <span x-show="!checking && statusText"
-                        :class="isAvailable ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'"
-                        class="absolute right-3 px-2 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1">
-                        <span x-text="statusText"></span>
-                    </span>
-                </div>
-                @error('name')
-                    <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
-                @enderror
+            <div x-data="window.communityNameChecker({
+                    initialName: @js(old('name', $community->name)),
+                    currentName: @js($community->name),
+                    checkUrl: @js(route('communities.check-name')),
+                    currentId: {{ $community->id }},
+                })"
+                x-init="initNameChecker()">
+                @include('communities.partials.name-field', [
+                    'inputClass' => 'bg-white',
+                    'labelClass' => 'text-xs font-bold text-slate-700',
+                ])
             </div>
 
             <div>

@@ -12,6 +12,15 @@ class CommunityRequest extends FormRequest
         return auth()->check();
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('name')) {
+            $this->merge([
+                'name' => strtolower(trim((string) $this->input('name'))),
+            ]);
+        }
+    }
+
     public function rules(): array
     {
         // Ambil ID komunitas saat ini jika dalam konteks update (edit)

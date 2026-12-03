@@ -160,8 +160,10 @@ class ModerationTest extends TestCase
         $this->actingAs($moderatorA)
             ->get(route('communities.show', $communityA->name))
             ->assertOk()
-            ->assertSee('Ruang Moderasi')
-            ->assertSee(route('communities.moderation.index', $communityA->name));
+            ->assertSee('Moderasi')
+            ->assertSee('Atur')
+            ->assertSee(route('communities.moderation.index', $communityA->name))
+            ->assertSee(route('communities.edit', $communityA->name));
 
         $this->actingAs($moderatorA)
             ->get(route('communities.moderation.index', $communityA->name))

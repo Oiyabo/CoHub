@@ -54,7 +54,7 @@ class RegisteredUserController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect(route('dashboard', absolute: false));
+        return redirect()->intended(route('dashboard', absolute: false));
     }
 
     private function suggestUsernameResponse(string $name): JsonResponse
