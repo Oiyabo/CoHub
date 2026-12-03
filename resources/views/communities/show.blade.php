@@ -172,8 +172,8 @@
         <div class="bg-white rounded-3xl border border-slate-100 shadow-xs overflow-hidden">
             <div
                 class="h-44 bg-gradient-to-r from-blue-50 via-indigo-50/50 to-blue-100/60 relative overflow-hidden flex items-center justify-end px-12">
-                @if($community->banner_path)
-                    <img src="{{ $community->banner_url }}" alt="Banner"
+                @if($community->banner_url)
+                    <img src="{{ $community->banner_url }}" alt="Banner" onerror="this.style.display='none'"
                         class="absolute inset-0 w-full h-full object-cover">
                 @else
                     <div class="w-40 h-40 rounded-full bg-purple-200/40 blur-2xl absolute -right-6 -bottom-6"></div>
@@ -186,7 +186,7 @@
                     <div>
                         <div
                             class="relative z-10 w-16 h-16 rounded-2xl bg-blue-100 text-blue-700 font-black text-lg flex items-center justify-center -mt-8 border-4 border-white shadow-md overflow-hidden">
-                            @if($community->avatar_path)
+                            @if($community->avatar_url)
                                 <img src="{{ $community->avatar_url }}" alt="{{ $community->name }}"
                                     class="w-full h-full object-cover">
                             @else

@@ -113,8 +113,8 @@
                     <div>
                         <!-- Header Banner -->
                         <div class="h-20 {{ $theme['banner'] }} relative overflow-hidden">
-                            @if($comm->banner_path)
-                                <img src="{{ $comm->banner_url }}" alt="Banner" class="w-full h-full object-cover">
+                            @if($comm->banner_url)
+                                <img src="{{ $comm->banner_url }}" alt="Banner" onerror="this.style.display='none'" class="w-full h-full object-cover">
                             @endif
                         </div>
 
@@ -122,7 +122,7 @@
                         <div class="px-5 pb-5 relative z-10">
                             <div
                                 class="relative z-10 w-12 h-12 rounded-2xl {{ $theme['avatar'] }} flex items-center justify-center font-bold text-xs -mt-6 border-4 border-white shadow-xs overflow-hidden">
-                                @if($comm->avatar_path)
+                                @if($comm->avatar_url)
                                     <img src="{{ $comm->avatar_url }}" alt="{{ $comm->name }}" class="w-full h-full object-cover">
                                 @else
                                     {{ $initials }}

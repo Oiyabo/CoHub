@@ -127,8 +127,16 @@ class Community extends Model
             return null;
         }
 
+        if (str_starts_with($this->banner_path, 'http://') || str_starts_with($this->banner_path, 'https://')) {
+            return $this->banner_path;
+        }
+
         if (filled(config('filesystems.disks.s3.bucket'))) {
             return Storage::disk('s3')->url($this->banner_path);
+        }
+
+        if (! Storage::disk('public')->exists($this->banner_path)) {
+            return null;
         }
 
         return Storage::disk('public')->url($this->banner_path);
@@ -140,8 +148,16 @@ class Community extends Model
             return null;
         }
 
+        if (str_starts_with($this->avatar_path, 'http://') || str_starts_with($this->avatar_path, 'https://')) {
+            return $this->avatar_path;
+        }
+
         if (filled(config('filesystems.disks.s3.bucket'))) {
             return Storage::disk('s3')->url($this->avatar_path);
+        }
+
+        if (! Storage::disk('public')->exists($this->avatar_path)) {
+            return null;
         }
 
         return Storage::disk('public')->url($this->avatar_path);
