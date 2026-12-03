@@ -72,4 +72,46 @@ class CommunityRequest extends FormRequest
             'github.url' => 'Format tautan GitHub/Medsos tidak valid (contoh: https://github.com/xyz).',
         ];
     }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            if (! $this->has('rules') || $this->input('rules') === null || $this->input('rules') === '') {
+                return;
+            }
+
+            $rawRules = $this->input('rules');
+            if (is_string($rawRules)) {
+                $rawRules = json_decode($rawRules, true);
+                if (json_last_error() !== JSON_ERROR_NONE || ! is_array($rawRules)) {
+                    $validator->errors()->add('rules', 'Format aturan komunitas tidak valid.');
+                    return;
+                }
+            } elseif (! is_array($rawRules)) {
+                $validator->errors()->add('rules', 'Format aturan komunitas tidak valid.');
+                return;
+            }
+
+            if (count($rawRules) > 30) {
+                $validator->errors()->add('rules', 'Maksimal 30 aturan per komunitas.');
+                return;
+            }
+
+            foreach ($rawRules as $rule) {
+                $text = is_array($rule)
+                    ? trim((string) ($rule['text'] ?? $rule['title'] ?? ''))
+                    : trim((string) $rule);
+
+                if (mb_strlen($text) > 300) {
+                    $validator->errors()->add('rules', 'Setiap aturan maksimal 300 karakter.');
+                    return;
+                }
+
+                if (is_array($rule) && isset($rule['description']) && mb_strlen(trim((string) $rule['description'])) > 500) {
+                    $validator->errors()->add('rules', 'Deskripsi aturan maksimal 500 karakter.');
+                    return;
+                }
+            }
+        });
+    }
 }

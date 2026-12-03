@@ -23,34 +23,10 @@
 </head>
 
 @php
-    $isRegisterAuth = old('_auth_form') === 'register'
-        || $errors->has('name')
-        || $errors->has('username')
-        || $errors->has('password_confirmation')
-        || old('password_confirmation') !== null;
-
-    $isResetAuth = old('_auth_form') === 'reset'
-        || request()->routeIs('password.reset');
-
-    $isForgotAuth = old('_auth_form') === 'forgot'
-        || session('status')
-        || (request()->routeIs('password.*') && !$isResetAuth);
-
-    $isLoginAuth = old('_auth_form') === 'login'
-        || (!$isRegisterAuth && !$isForgotAuth && !$isResetAuth && $errors->any());
-
-    $initialAuthModal = 'null';
-    if (request('auth')) {
-        $initialAuthModal = "'" . e(request('auth')) . "'";
-    } elseif ($isResetAuth) {
-        $initialAuthModal = "'reset'";
-    } elseif ($isRegisterAuth) {
-        $initialAuthModal = "'register'";
-    } elseif ($isForgotAuth) {
-        $initialAuthModal = "'forgot'";
-    } elseif ($isLoginAuth) {
-        $initialAuthModal = "'login'";
-    }
+    $authModalState = \App\Support\AuthModalState::resolve(request(), $errors);
+    $initialAuthModal = $authModalState['initialModal']
+        ? "'" . e($authModalState['initialModal']) . "'"
+        : 'null';
 @endphp
 
 <body x-data="{

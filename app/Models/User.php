@@ -108,6 +108,14 @@ class User extends Authenticatable
             return false;
         }
 
+        if ($this->relationLoaded('moderatedCommunities')) {
+            if ($this->moderatedCommunities->contains('id', $communityId)) {
+                return true;
+            }
+
+            return $this->createdCommunities()->where('id', $communityId)->exists();
+        }
+
         if ($this->createdCommunities()->where('id', $communityId)->exists()) {
             return true;
         }
@@ -119,7 +127,7 @@ class User extends Authenticatable
 
     public function isAuthorizedOf(?int $communityId): bool
     {
-        return $this->isAdminOf($communityId) || $this->isModeratorOf($communityId);
+        return $this->isModeratorOf($communityId);
     }
 
     public function isAdmin(): bool

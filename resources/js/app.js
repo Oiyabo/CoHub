@@ -1,8 +1,10 @@
 import "./bootstrap";
 
 import Alpine from "alpinejs";
+import { createCommunityVisualUpload } from "./community-image-upload";
 
 window.Alpine = Alpine;
+window.communityVisualUpload = createCommunityVisualUpload;
 
 Alpine.start();
 
@@ -307,7 +309,7 @@ window.axios.interceptors.response.use(
         if (error.response && [401, 419].includes(error.response.status)) {
             if (window.dispatchEvent) {
                 window.dispatchEvent(
-                    new CustomEvent("open-login-modal", {
+                    new CustomEvent("open-login", {
                         detail: {
                             message:
                                 "Sesi Anda telah berakhir. Silakan login kembali.",

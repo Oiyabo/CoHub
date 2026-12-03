@@ -48,20 +48,47 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('dashboard', absolute: false));
     }
 
-    public function test_users_can_authenticate_using_name(): void
+    public function test_users_can_not_authenticate_using_display_name(): void
     {
-        $user = User::factory()->create([
+        User::factory()->create([
             'name' => 'Budi Santoso',
+            'username' => 'budi_unik',
             'password' => 'password',
         ]);
 
         $response = $this->post('/login', [
+            '_auth_form' => 'login',
             'login' => 'Budi Santoso',
             'password' => 'password',
         ]);
 
-        $this->assertAuthenticatedAs($user);
-        $response->assertRedirect(route('dashboard', absolute: false));
+        $this->assertGuest();
+        $response->assertSessionHasErrors('login');
+    }
+
+    public function test_login_redirect_preserves_flashed_errors_across_modal_redirect(): void
+    {
+        $user = User::factory()->create(['is_blocked' => true]);
+        $token = \Illuminate\Support\Facades\Password::createToken($user);
+
+        $resetRes = $this->post('/reset-password', [
+            'token' => $token,
+            'email' => $user->email,
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ]);
+
+        $resetRes->assertRedirect(route('login'))
+            ->assertSessionHasErrors('email');
+
+        $loginRedirect = $this->get(route('login'));
+        $loginRedirect->assertRedirect('/?auth=login')
+            ->assertSessionHasErrors('email');
+
+        $homeRes = $this->get('/?auth=login');
+        $homeRes->assertOk()
+            ->assertSee("authModal: 'login'", false)
+            ->assertSee('Akun Anda telah diblokir oleh Administrator.');
     }
 
     public function test_users_can_not_authenticate_with_invalid_password(): void

@@ -2,14 +2,14 @@
 
 namespace App\Models;
 
+use App\Support\SafeSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Filesystem\FilesystemAdapter;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 class Community extends Model
 {
@@ -121,6 +121,45 @@ class Community extends Model
         });
     }
 
+    public function scopePublicActive(Builder $query): Builder
+    {
+        $query->where('communities.is_private', false);
+
+        if (SafeSchema::hasColumn('communities', 'is_closed')) {
+            $query->where('communities.is_closed', false);
+        }
+
+        return $query;
+    }
+
+    public function scopeTrending(Builder $query, int $limit = 3): Builder
+    {
+        return $query
+            ->publicActive()
+            ->withCount([
+                'posts as posts_count' => fn (Builder $q) => $q->where('posts.status', 'published'),
+            ])
+            ->selectSub(
+                DB::table('posts')
+                    ->join('votes', 'votes.post_id', '=', 'posts.id')
+                    ->whereColumn('posts.community_id', 'communities.id')
+                    ->where('posts.status', 'published')
+                    ->selectRaw('COUNT(votes.id)'),
+                'votes_count'
+            )
+            ->orderByRaw(
+                '(SELECT COUNT(*) FROM posts
+                    WHERE posts.community_id = communities.id
+                    AND posts.status = ?) +
+                 (SELECT COUNT(*) FROM posts
+                    INNER JOIN votes ON votes.post_id = posts.id
+                    WHERE posts.community_id = communities.id
+                    AND posts.status = ?) DESC',
+                ['published', 'published']
+            )
+            ->limit($limit);
+    }
+
     public function getBannerUrlAttribute(): ?string
     {
         return \App\Services\ImageService::url($this->banner_path, nullIfMissingOnPublic: true);
@@ -134,10 +173,12 @@ class Community extends Model
     public function addRule(array $data): array
     {
         $rules = $this->rules ?? [];
+        $title = trim($data['title']);
         $newRule = [
             'id' => (string) (time() . rand(100, 999)),
-            'title' => trim($data['title']),
-            'description' => !empty($data['description']) ? trim($data['description']) : null,
+            'title' => $title,
+            'text' => $title,
+            'description' => ! empty($data['description']) ? trim($data['description']) : null,
         ];
         $rules[] = $newRule;
         $this->update(['rules' => $rules]);
@@ -149,20 +190,24 @@ class Community extends Model
     {
         $rules = $this->rules ?? [];
         $updated = false;
+        $title = trim($data['title']);
+        $description = ! empty($data['description']) ? trim($data['description']) : null;
 
         foreach ($rules as &$rule) {
             if (isset($rule['id']) && (string) $rule['id'] === (string) $ruleId) {
-                $rule['title'] = trim($data['title']);
-                $rule['description'] = !empty($data['description']) ? trim($data['description']) : null;
+                $rule['title'] = $title;
+                $rule['text'] = $title;
+                $rule['description'] = $description;
                 $updated = true;
                 break;
             }
         }
         unset($rule);
 
-        if (!$updated && isset($rules[$ruleId])) {
-            $rules[$ruleId]['title'] = trim($data['title']);
-            $rules[$ruleId]['description'] = !empty($data['description']) ? trim($data['description']) : null;
+        if (! $updated && isset($rules[$ruleId])) {
+            $rules[$ruleId]['title'] = $title;
+            $rules[$ruleId]['text'] = $title;
+            $rules[$ruleId]['description'] = $description;
             $updated = true;
         }
 
@@ -186,7 +231,7 @@ class Community extends Model
             } elseif ((string) $idx === (string) $ruleId) {
                 $matched = true;
             }
-            if (!$matched) {
+            if (! $matched) {
                 $newRules[] = $rule;
             }
         }
@@ -195,25 +240,36 @@ class Community extends Model
         return $this->save();
     }
 
-    public function resetDefaultRules(): array
+    public static function defaultRulePresets(): array
     {
-        $defaultRules = [
+        return [
             [
-                'id' => (string) (time() . '1'),
                 'title' => 'Tetap sesuai topik',
                 'description' => 'Diskusi harus berkaitan dengan topik dan ekosistem terkait.',
             ],
             [
-                'id' => (string) (time() . '2'),
                 'title' => 'Hormati sesama anggota',
                 'description' => 'Gunakan bahasa yang santun, dilarang menyerang pribadi atau melecehkan.',
             ],
             [
-                'id' => (string) (time() . '3'),
                 'title' => 'Dilarang spam & iklan',
                 'description' => 'Dilarang mempromosikan produk/jasa komersial tanpa izin moderator.',
             ],
         ];
+    }
+
+    public function resetDefaultRules(): array
+    {
+        $now = time();
+        $defaultRules = collect(self::defaultRulePresets())
+            ->values()
+            ->map(fn (array $preset, int $idx) => [
+                'id' => (string) ($now . ($idx + 1)),
+                'title' => $preset['title'],
+                'text' => $preset['title'],
+                'description' => $preset['description'],
+            ])
+            ->all();
 
         $this->rules = $defaultRules;
         $this->save();

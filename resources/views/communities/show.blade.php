@@ -399,7 +399,7 @@
                                 @if($post->user->isAdmin())
                                     <span
                                         class="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">Admin</span>
-                                @elseif($community->isModerator($post->user))
+                                @elseif(in_array((int) $post->user_id, $moderatorIds ?? [], true) || (int) $post->user_id === (int) $community->created_by)
                                     <span
                                         class="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">Moderator</span>
                                 @endif
@@ -666,8 +666,8 @@
                     @forelse($members as $member)
                         @php
                             $initial = strtoupper(substr($member->name, 0, 2));
-                            $isMemberMod = $community->isModerator($member) || ($member->pivot && $member->pivot->role === 'moderator');
-                            $isMemberOwner = $member->id === $community->created_by || ($member->pivot && $member->pivot->role === 'admin');
+                            $isMemberOwner = (int) $member->id === (int) $community->created_by || ($member->pivot && $member->pivot->role === 'admin');
+                            $isMemberMod = $isMemberOwner || in_array((int) $member->id, $moderatorIds ?? [], true) || ($member->pivot && $member->pivot->role === 'moderator');
 
                             if ($isMemberOwner) {
                                 $avatarBg = 'bg-amber-100 text-amber-800';
@@ -721,6 +721,12 @@
                         </div>
                     @endforelse
                 </div>
+
+                @if(method_exists($members, 'hasPages') && $members->hasPages())
+                    <div class="mt-4 pt-4 border-t border-slate-100">
+                        {{ $members->links() }}
+                    </div>
+                @endif
             </div>
             @else
             <div class="bg-white rounded-3xl p-10 border border-slate-200/80 shadow-xs text-center space-y-2">

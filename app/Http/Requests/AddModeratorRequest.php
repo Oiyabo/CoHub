@@ -28,18 +28,27 @@ class AddModeratorRequest extends FormRequest
         ];
     }
 
-    // Validasi Lanjutan (Pengecekan Status Member & Moderator)
+    // Validasi Lanjutan (Pengecekan Status Member, Blokir & Moderator)
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
             $community = $this->route('community');
             $user = User::where('email', $this->email)->first();
 
-            if ($user && $community->isModerator($user)) {
+            if (! $user) {
+                return;
+            }
+
+            if ($user->isBlocked()) {
+                $validator->errors()->add('email', 'Pengguna yang sedang diblokir tidak dapat diangkat menjadi moderator.');
+                return;
+            }
+
+            if ($community->isModerator($user)) {
                 $validator->errors()->add('email', 'User ini sudah menjadi moderator.');
             }
 
-            if ($user && !$community->isMember($user)) {
+            if (! $community->isMember($user)) {
                 $validator->errors()->add('email', 'Pengguna harus sudah bergabung sebagai anggota komunitas terlebih dahulu sebelum diangkat menjadi moderator.');
             }
         });

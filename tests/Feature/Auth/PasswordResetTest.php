@@ -26,9 +26,25 @@ class PasswordResetTest extends TestCase
 
         $user = User::factory()->create();
 
-        $this->post('/forgot-password', ['email' => $user->email]);
+        $response = $this->from('/')->post('/forgot-password', ['email' => $user->email]);
 
         Notification::assertSentTo($user, ResetPassword::class);
+        $response->assertRedirect('/')
+            ->assertSessionHas('auth_modal', 'forgot')
+            ->assertSessionHas('forgot_status');
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee("authModal: 'forgot'", false)
+            ->assertSee(session('forgot_status'));
+    }
+
+    public function test_generic_session_status_does_not_open_forgot_modal(): void
+    {
+        $this->withSession(['status' => 'Operasi berhasil.'])
+            ->get('/')
+            ->assertOk()
+            ->assertSee('authModal: null', false);
     }
 
     public function test_reset_password_screen_can_be_rendered(): void

@@ -10,8 +10,11 @@ use Illuminate\Support\Facades\Auth;
 
 class AuthenticatedSessionController extends Controller
 {
-    public function create(): RedirectResponse
+    public function create(Request $request): RedirectResponse
     {
+        // Pertahankan flash error/status saat dialihkan lewat route('login') ke modal di beranda.
+        $request->session()->reflash();
+
         return redirect('/?auth=login');
     }
 

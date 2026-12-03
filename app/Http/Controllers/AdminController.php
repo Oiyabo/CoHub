@@ -9,6 +9,7 @@ use App\Models\Post;
 use App\Models\Report;
 use App\Models\User;
 use App\Notifications\ModerationNotification;
+use App\Services\CommunityService;
 use App\Services\ModerationService;
 use App\Support\SafeSchema;
 use Illuminate\Database\Eloquent\Builder;
@@ -337,14 +338,7 @@ class AdminController extends Controller
     public function deleteCommunity(Community $community)
     {
         $name = $community->name;
-        $communityId = $community->id;
-        $community->delete();
-
-        if (SafeSchema::hasTable('reports')) {
-            Report::where('reportable_type', 'community')
-                ->where('reportable_id', $communityId)
-                ->delete();
-        }
+        CommunityService::deleteCommunity($community);
 
         return response()->json([
             'success' => true,

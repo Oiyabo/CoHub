@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -35,6 +36,30 @@ class Report extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function scopeForCommunity(Builder $query, Community $community): Builder
+    {
+        return $query->where(function (Builder $q) use ($community) {
+            $q->where(function (Builder $sub) use ($community) {
+                $sub->where('reports.reportable_type', 'post')
+                    ->whereExists(function ($exists) use ($community) {
+                        $exists->selectRaw('1')
+                            ->from('posts')
+                            ->whereColumn('posts.id', 'reports.reportable_id')
+                            ->where('posts.community_id', $community->id);
+                    });
+            })->orWhere(function (Builder $sub) use ($community) {
+                $sub->where('reports.reportable_type', 'comment')
+                    ->whereExists(function ($exists) use ($community) {
+                        $exists->selectRaw('1')
+                            ->from('comments')
+                            ->join('posts', 'posts.id', '=', 'comments.post_id')
+                            ->whereColumn('comments.id', 'reports.reportable_id')
+                            ->where('posts.community_id', $community->id);
+                    });
+            });
+        });
     }
 
     public function resolveTarget(): ?Model

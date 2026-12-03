@@ -93,7 +93,7 @@ class ModerationController extends Controller
         $reports = new LengthAwarePaginator([], 0, 15);
 
         if ($hasReportsTable) {
-            $baseQuery = $this->communityReportsQuery($community);
+            $baseQuery = Report::forCommunity($community);
 
             $statusRaw = (clone $baseQuery)
                 ->selectRaw('status, count(*) as total')
@@ -354,30 +354,6 @@ class ModerationController extends Controller
             'typeCounts',
             'actionCounts'
         ));
-    }
-
-    private function communityReportsQuery(Community $community): Builder
-    {
-        return Report::query()->where(function (Builder $q) use ($community) {
-            $q->where(function (Builder $sub) use ($community) {
-                $sub->where('reports.reportable_type', 'post')
-                    ->whereExists(function ($exists) use ($community) {
-                        $exists->selectRaw('1')
-                            ->from('posts')
-                            ->whereColumn('posts.id', 'reports.reportable_id')
-                            ->where('posts.community_id', $community->id);
-                    });
-            })->orWhere(function (Builder $sub) use ($community) {
-                $sub->where('reports.reportable_type', 'comment')
-                    ->whereExists(function ($exists) use ($community) {
-                        $exists->selectRaw('1')
-                            ->from('comments')
-                            ->join('posts', 'posts.id', '=', 'comments.post_id')
-                            ->whereColumn('comments.id', 'reports.reportable_id')
-                            ->where('posts.community_id', $community->id);
-                    });
-            });
-        });
     }
 
     private function formatCommunityTargetMeta(Report $report, $target, Community $community): array

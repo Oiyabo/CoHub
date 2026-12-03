@@ -29,8 +29,8 @@ class LoginRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'login' => 'email, username, atau nama',
-            'email' => 'email, username, atau nama',
+            'login' => 'email atau username',
+            'email' => 'email atau username',
         ];
     }
 
@@ -38,29 +38,27 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        $login = trim((string) ($this->input('login') ?? $this->input('email')));
+        $login = Str::lower(trim((string) ($this->input('login') ?? $this->input('email'))));
         $password = (string) $this->input('password');
 
-        $candidates = User::where('email', $login)
-            ->orWhere('username', $login)
-            ->orWhere('name', $login)
-            ->get();
+        $candidate = $login === ''
+            ? null
+            : User::query()
+                ->whereRaw('LOWER(email) = ?', [$login])
+                ->orWhere(function ($query) use ($login) {
+                    $query->whereNotNull('username')
+                        ->whereRaw('LOWER(username) = ?', [$login]);
+                })
+                ->first();
 
-        $authenticated = false;
-        foreach ($candidates as $candidate) {
-            if (Auth::attempt(['id' => $candidate->id, 'password' => $password], $this->boolean('remember'))) {
-                $authenticated = true;
-                break;
-            }
-        }
+        $authenticated = $candidate !== null
+            && Auth::attempt(['id' => $candidate->id, 'password' => $password], $this->boolean('remember'));
 
-        if (!$authenticated) {
+        if (! $authenticated) {
             RateLimiter::hit($this->throttleKey());
 
-            $errorKey = $this->has('login') ? 'login' : 'email';
-
             throw ValidationException::withMessages([
-                $errorKey => trans('auth.failed'),
+                $this->errorKey() => trans('auth.failed'),
             ]);
         }
 
@@ -70,10 +68,8 @@ class LoginRequest extends FormRequest
             $this->session()->regenerateToken();
             RateLimiter::clear($this->throttleKey());
 
-            $errorKey = $this->has('login') ? 'login' : 'email';
-
             throw ValidationException::withMessages([
-                $errorKey => 'Akun Anda telah diblokir oleh Administrator.',
+                $this->errorKey() => 'Akun Anda telah diblokir oleh Administrator.',
             ]);
         }
 
@@ -82,17 +78,16 @@ class LoginRequest extends FormRequest
 
     public function ensureIsNotRateLimited(): void
     {
-        if (!RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
+        if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
             return;
         }
 
         event(new Lockout($this));
 
         $seconds = RateLimiter::availableIn($this->throttleKey());
-        $errorKey = $this->has('login') ? 'login' : 'email';
 
         throw ValidationException::withMessages([
-            $errorKey => trans('auth.throttle', [
+            $this->errorKey() => trans('auth.throttle', [
                 'seconds' => $seconds,
                 'minutes' => ceil($seconds / 60),
             ]),
@@ -104,5 +99,10 @@ class LoginRequest extends FormRequest
         $login = trim((string) ($this->input('login') ?? $this->input('email')));
 
         return Str::transliterate(Str::lower($login) . '|' . $this->ip());
+    }
+
+    private function errorKey(): string
+    {
+        return $this->has('login') ? 'login' : 'email';
     }
 }

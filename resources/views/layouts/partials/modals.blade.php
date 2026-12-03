@@ -213,12 +213,17 @@
 </div>
 
 
+@php
+    $isModalCommunity = old('_community_form') === 'modal';
+@endphp
+
 <div x-show="createCommunityOpen" x-transition:enter="transition ease-out duration-200"
     x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
     x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100"
     x-transition:leave-end="opacity-0"
     class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs p-4 sm:p-6 flex items-start sm:items-center justify-center"
-    style="display: none;" x-data="modalCommunityForm()">
+    style="display: none;" x-data="modalCommunityForm()"
+    x-init="{{ ($isModalCommunity && $errors->any()) ? 'createCommunityOpen = true' : '' }}">
 
     <div @click.away="createCommunityOpen = false"
         class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-100 transform transition-all relative my-auto max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-3rem)] flex flex-col">
@@ -237,6 +242,7 @@
         <form action="{{ route('communities.store') }}" method="POST" enctype="multipart/form-data"
             class="mt-3 space-y-4 overflow-y-auto flex-1 pr-1 overscroll-contain">
             @csrf
+            <input type="hidden" name="_community_form" value="modal">
 
             <div class="space-y-1.5">
                 <label class="block text-xs font-bold text-slate-800">Tampilan Visual (Opsional)</label>
@@ -351,7 +357,7 @@
 
             <div>
                 <label class="block text-xs font-bold text-slate-800 mb-1.5">Tipe Komunitas</label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" x-data="{ isPrivate: '0' }">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" x-data="{ isPrivate: @js($isModalCommunity ? (string) old('is_private', '0') : '0') }">
                     <label
                         :class="isPrivate === '0' ? 'border-blue-500 bg-blue-50/30 ring-1 ring-blue-500' : 'border-slate-200 bg-slate-50'"
                         class="flex items-start gap-2.5 p-3 border rounded-xl cursor-pointer transition">
@@ -404,6 +410,9 @@
                         style="display: none;"></span>
                 </div>
                 <p class="text-[10px] text-slate-400 mt-1">Gunakan huruf kecil, angka, atau strip (-).</p>
+                @if($isModalCommunity && $errors->has('name'))
+                    <p class="text-xs text-rose-600 mt-1">{{ $errors->first('name') }}</p>
+                @endif
             </div>
 
             <div>
@@ -415,18 +424,24 @@
                     class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors">
                     <option value="">Pilih kategori</option>
                     @foreach (['Teknologi', 'Akademik', 'Kampus', 'Data', 'Karier'] as $category)
-                        <option value="{{ $category }}" @selected(old('category') === $category)>
+                        <option value="{{ $category }}" @selected(($isModalCommunity ? old('category') : null) === $category)>
                             {{ $category }}
                         </option>
                     @endforeach
                 </select>
+                @if($isModalCommunity && $errors->has('category'))
+                    <p class="text-xs text-rose-600 mt-1">{{ $errors->first('category') }}</p>
+                @endif
             </div>
 
             <div>
                 <label class="block text-xs font-bold text-slate-800 mb-1">Deskripsi (opsional)</label>
                 <textarea name="description" rows="2"
                     placeholder="Diskusi Laravel, Eloquent, dan arsitektur aplikasi web modern."
-                    class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors resize-none"></textarea>
+                    class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors resize-none">{{ $isModalCommunity ? old('description') : '' }}</textarea>
+                @if($isModalCommunity && $errors->has('description'))
+                    <p class="text-xs text-rose-600 mt-1">{{ $errors->first('description') }}</p>
+                @endif
             </div>
 
             <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 shrink-0">
@@ -519,26 +534,28 @@
 <script>
     function modalCommunityForm() {
         return {
-            name: '',
+            name: @js($isModalCommunity ? old('name', '') : ''),
             checking: false,
             isAvailable: true,
             statusText: '',
             bannerExpanded: false,
+            ...window.communityVisualUpload({
+                avatarInputRef: 'modalAvatarInput',
+                bannerInputRef: 'modalBannerInput',
+            }),
 
-            isDraggingAvatar: false,
-            avatarPreview: null,
-            avatarFileName: '',
-            avatarFileSize: '',
-            avatarError: null,
-
-            isDraggingBanner: false,
-            bannerPreview: null,
-            bannerFileName: '',
-            bannerFileSize: '',
-            bannerError: null,
+            init() {
+                if (this.name.length >= 3) {
+                    this.checkName();
+                }
+            },
 
             checkName() {
-                if (this.name.length < 3) { this.statusText = ''; return; }
+                if (this.name.length < 3) {
+                    this.statusText = '';
+                    this.isAvailable = false;
+                    return;
+                }
                 this.checking = true;
                 fetch(`{{ route('communities.check-name') }}?name=${encodeURIComponent(this.name)}`)
                     .then(r => r.json())
@@ -546,126 +563,13 @@
                         this.isAvailable = d.available;
                         this.statusText = d.available ? 'Nama tersedia' : 'Terpakai';
                     })
+                    .catch(() => {
+                        this.isAvailable = false;
+                        this.statusText = 'Gagal cek';
+                    })
                     .finally(() => { this.checking = false; });
             },
-
-            validateImage(file) {
-                const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-                if (!allowedTypes.includes(file.type)) {
-                    return { valid: false, message: 'Format harus PNG, JPG, JPEG, atau WEBP.' };
-                }
-                if (file.size > 2 * 1024 * 1024) {
-                    return { valid: false, message: 'Ukuran file maksimal 2 MB.' };
-                }
-                return { valid: true };
-            },
-
-            handleAvatarDrop(event) {
-                this.isDraggingAvatar = false;
-                const files = event.dataTransfer?.files;
-                if (files && files.length > 0) {
-                    const file = files[0];
-                    const check = this.validateImage(file);
-                    if (!check.valid) {
-                        this.avatarError = check.message;
-                        this.clearAvatar();
-                        return;
-                    }
-                    this.avatarError = null;
-                    const input = this.$refs.modalAvatarInput;
-                    if (input) {
-                        try {
-                            const dt = new DataTransfer();
-                            dt.items.add(file);
-                            input.files = dt.files;
-                        } catch (e) {
-                            input.files = files;
-                        }
-                    }
-                    this.setAvatarPreview(file);
-                }
-            },
-            handleAvatarSelect(event) {
-                const file = event.target.files?.[0];
-                if (file) {
-                    const check = this.validateImage(file);
-                    if (!check.valid) {
-                        this.avatarError = check.message;
-                        this.clearAvatar();
-                        return;
-                    }
-                    this.avatarError = null;
-                    this.setAvatarPreview(file);
-                }
-            },
-            setAvatarPreview(file) {
-                if (this.avatarPreview) URL.revokeObjectURL(this.avatarPreview);
-                this.avatarPreview = URL.createObjectURL(file);
-                this.avatarFileName = file.name;
-                this.avatarFileSize = (file.size / (1024 * 1024)).toFixed(2) + ' MB';
-            },
-            clearAvatar() {
-                if (this.avatarPreview) URL.revokeObjectURL(this.avatarPreview);
-                this.avatarPreview = null;
-                this.avatarFileName = '';
-                this.avatarFileSize = '';
-                this.avatarError = null;
-                if (this.$refs.modalAvatarInput) this.$refs.modalAvatarInput.value = '';
-            },
-
-            handleBannerDrop(event) {
-                this.isDraggingBanner = false;
-                const files = event.dataTransfer?.files;
-                if (files && files.length > 0) {
-                    const file = files[0];
-                    const check = this.validateImage(file);
-                    if (!check.valid) {
-                        this.bannerError = check.message;
-                        this.clearBanner();
-                        return;
-                    }
-                    this.bannerError = null;
-                    const input = this.$refs.modalBannerInput;
-                    if (input) {
-                        try {
-                            const dt = new DataTransfer();
-                            dt.items.add(file);
-                            input.files = dt.files;
-                        } catch (e) {
-                            input.files = files;
-                        }
-                    }
-                    this.setBannerPreview(file);
-                }
-            },
-            handleBannerSelect(event) {
-                const file = event.target.files?.[0];
-                if (file) {
-                    const check = this.validateImage(file);
-                    if (!check.valid) {
-                        this.bannerError = check.message;
-                        this.clearBanner();
-                        return;
-                    }
-                    this.bannerError = null;
-                    this.setBannerPreview(file);
-                }
-            },
-            setBannerPreview(file) {
-                if (this.bannerPreview) URL.revokeObjectURL(this.bannerPreview);
-                this.bannerPreview = URL.createObjectURL(file);
-                this.bannerFileName = file.name;
-                this.bannerFileSize = (file.size / (1024 * 1024)).toFixed(2) + ' MB';
-            },
-            clearBanner() {
-                if (this.bannerPreview) URL.revokeObjectURL(this.bannerPreview);
-                this.bannerPreview = null;
-                this.bannerFileName = '';
-                this.bannerFileSize = '';
-                this.bannerError = null;
-                if (this.$refs.modalBannerInput) this.$refs.modalBannerInput.value = '';
-            }
-        }
+        };
     }
 </script>
 

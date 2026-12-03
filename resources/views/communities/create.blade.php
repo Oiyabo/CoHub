@@ -12,7 +12,7 @@
 
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-2">Tipe Komunitas</label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" x-data="{ isPrivate: '0' }">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" x-data="{ isPrivate: @js((string) old('is_private', '0')) }">
                     <!-- Publik -->
                     <label
                         :class="isPrivate === '0' ? 'border-blue-500 bg-blue-50/30 ring-1 ring-blue-500' : 'border-slate-200 bg-slate-50'"
@@ -80,7 +80,7 @@
                 @enderror
             </div>
             <!-- KATEGORI KOMUNITAS -->
-             <div>
+            <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">
                     Kategori komunitas
                 </label>
@@ -94,6 +94,11 @@
                         </option>
                     @endforeach
                 </select>
+                @error('category')
+                    <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
+                @enderror
+            </div>
+
             <!-- DESKRIPSI -->
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Deskripsi (Opsional)</label>
@@ -262,25 +267,15 @@
     <script>
         function communityForm() {
             return {
-                name: '{{ old('name', '') }}',
+                name: @js(old('name', '')),
                 checking: false,
                 isAvailable: false,
                 statusText: '',
                 bannerExpanded: {{ $errors->has('banner') ? 'true' : 'false' }},
-
-                // Avatar state
-                isDraggingAvatar: false,
-                avatarPreview: null,
-                avatarFileName: '',
-                avatarFileSize: '',
-                avatarError: null,
-
-                // Banner state
-                isDraggingBanner: false,
-                bannerPreview: null,
-                bannerFileName: '',
-                bannerFileSize: '',
-                bannerError: null,
+                ...window.communityVisualUpload({
+                    avatarInputRef: 'avatarInput',
+                    bannerInputRef: 'bannerInput',
+                }),
 
                 init() {
                     if (this.name.length >= 3) {
@@ -291,6 +286,7 @@
                 checkName() {
                     if (this.name.length < 3) {
                         this.statusText = '';
+                        this.isAvailable = false;
                         return;
                     }
                     this.checking = true;
@@ -301,141 +297,13 @@
                             this.statusText = data.message;
                         })
                         .catch(() => {
+                            this.isAvailable = false;
                             this.statusText = 'Gagal memeriksa nama';
                         })
                         .finally(() => {
                             this.checking = false;
                         });
                 },
-
-                validateImage(file) {
-                    const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-                    if (!allowedTypes.includes(file.type)) {
-                        return { valid: false, message: 'Format harus PNG, JPG, JPEG, atau WEBP.' };
-                    }
-                    if (file.size > 2 * 1024 * 1024) {
-                        return { valid: false, message: 'Ukuran file maksimal 2 MB.' };
-                    }
-                    return { valid: true };
-                },
-
-                // Avatar methods
-                handleAvatarDrop(event) {
-                    this.isDraggingAvatar = false;
-                    const files = event.dataTransfer?.files;
-                    if (files && files.length > 0) {
-                        const file = files[0];
-                        const check = this.validateImage(file);
-                        if (!check.valid) {
-                            this.avatarError = check.message;
-                            this.clearAvatar();
-                            return;
-                        }
-                        this.avatarError = null;
-                        const input = this.$refs.avatarInput;
-                        if (input) {
-                            try {
-                                const dt = new DataTransfer();
-                                dt.items.add(file);
-                                input.files = dt.files;
-                            } catch (e) {
-                                input.files = files;
-                            }
-                        }
-                        this.setAvatarPreview(file);
-                    }
-                },
-
-                handleAvatarSelect(event) {
-                    const file = event.target.files?.[0];
-                    if (file) {
-                        const check = this.validateImage(file);
-                        if (!check.valid) {
-                            this.avatarError = check.message;
-                            this.clearAvatar();
-                            return;
-                        }
-                        this.avatarError = null;
-                        this.setAvatarPreview(file);
-                    }
-                },
-
-                setAvatarPreview(file) {
-                    if (this.avatarPreview) URL.revokeObjectURL(this.avatarPreview);
-                    this.avatarPreview = URL.createObjectURL(file);
-                    this.avatarFileName = file.name;
-                    this.avatarFileSize = (file.size / (1024 * 1024)).toFixed(2) + ' MB';
-                },
-
-                clearAvatar() {
-                    if (this.avatarPreview) URL.revokeObjectURL(this.avatarPreview);
-                    this.avatarPreview = null;
-                    this.avatarFileName = '';
-                    this.avatarFileSize = '';
-                    this.avatarError = null;
-                    if (this.$refs.avatarInput) {
-                        this.$refs.avatarInput.value = '';
-                    }
-                },
-
-                // Banner methods
-                handleBannerDrop(event) {
-                    this.isDraggingBanner = false;
-                    const files = event.dataTransfer?.files;
-                    if (files && files.length > 0) {
-                        const file = files[0];
-                        const check = this.validateImage(file);
-                        if (!check.valid) {
-                            this.bannerError = check.message;
-                            this.clearBanner();
-                            return;
-                        }
-                        this.bannerError = null;
-                        const input = this.$refs.bannerInput;
-                        if (input) {
-                            try {
-                                const dt = new DataTransfer();
-                                dt.items.add(file);
-                                input.files = dt.files;
-                            } catch (e) {
-                                input.files = files;
-                            }
-                        }
-                        this.setBannerPreview(file);
-                    }
-                },
-
-                handleBannerSelect(event) {
-                    const file = event.target.files?.[0];
-                    if (file) {
-                        const check = this.validateImage(file);
-                        if (!check.valid) {
-                            this.bannerError = check.message;
-                            this.clearBanner();
-                            return;
-                        }
-                        this.bannerError = null;
-                        this.setBannerPreview(file);
-                    }
-                },
-
-                setBannerPreview(file) {
-                    if (this.bannerPreview) URL.revokeObjectURL(this.bannerPreview);
-                    this.bannerPreview = URL.createObjectURL(file);
-                    this.bannerFileName = file.name;
-                    this.bannerFileSize = (file.size / (1024 * 1024)).toFixed(2) + ' MB';
-                },
-
-                clearBanner() {
-                    if (this.bannerPreview) URL.revokeObjectURL(this.bannerPreview);
-                    this.bannerPreview = null;
-                    this.bannerFileName = '';
-                    this.bannerFileSize = '';
-                    this.bannerError = null;
-                    if (this.$refs.bannerInput) {
-                        this.$refs.bannerInput.value = '';
-                    }
-                }
             };
         }
     </script>

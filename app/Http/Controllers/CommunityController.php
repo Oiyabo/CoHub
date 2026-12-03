@@ -9,8 +9,8 @@ use App\Http\Requests\AddModeratorRequest;
 use App\Models\Community;
 use App\Models\Report;
 use App\Models\User;
-use App\Models\CommunityMember;
 use App\Notifications\ModerationNotification;
+use App\Services\CommunityService;
 use App\Services\ImageService;
 use App\Support\SafeSchema;
 use Illuminate\Http\JsonResponse;
@@ -19,76 +19,43 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class CommunityController extends Controller
 {
-   public function index(Request $request): View
-{
-    $search = $request->query('search');
-    $category = $request->query('category');
+    public function index(Request $request): View
+    {
+        $search = $request->query('search');
+        $category = $request->query('category');
 
-    $allowedCategories = [
-        'Teknologi',
-        'Akademik',
-        'Kampus',
-        'Data',
-        'Karier',
-    ];
+        $allowedCategories = [
+            'Teknologi',
+            'Akademik',
+            'Kampus',
+            'Data',
+            'Karier',
+        ];
 
-    if (!in_array($category, $allowedCategories, true)) {
-        $category = null;
-    }
+        if (! in_array($category, $allowedCategories, true)) {
+            $category = null;
+        }
 
+        $trendingCommunities = Community::trending(3)->get();
 
-    $trendingCommunities = Community::query()
-        ->whereRaw('communities.is_private IS FALSE')
-        ->when(
-            SafeSchema::hasColumn('communities', 'is_closed'),
-            fn ($q) => $q->whereRaw('communities.is_closed IS FALSE')
-        )
-        ->withCount([
-            'posts as posts_count' => function ($query) {
-                $query->where('posts.status', 'published');
-            },
-        ])
-        ->selectSub(
-            DB::table('posts')
-                ->join('votes', 'votes.post_id', '=', 'posts.id')
-                ->whereColumn('posts.community_id', 'communities.id')
-                ->where('posts.status', 'published')
-                ->selectRaw('COUNT(votes.id)'),
-            'votes_count'
-        )
-        ->orderByRaw(
-            '(SELECT COUNT(*) FROM posts
-                WHERE posts.community_id = communities.id
-                AND posts.status = ?) +
-            (SELECT COUNT(*) FROM posts
-                INNER JOIN votes ON votes.post_id = posts.id
-                WHERE posts.community_id = communities.id
-                AND posts.status = ?) DESC',
-            ['published', 'published']
-        )
-        ->limit(3)
-        ->get();
-
-
-    $communities = Community::with('creator')
-        ->visibleTo(Auth::user())
-        ->withCount(['posts', 'moderators'])
-        ->when($category, function ($query, $category) {
-            $query->where('category', $category);
-        })
-        ->when($search, function ($query, $search) {
-            $search = mb_strtolower(trim(preg_replace('/\s+/', ' ', str_replace('-', ' ', $search))));
-            if ($search === '') {
-                return;
-            }
-            $like = "%{$search}%";
-            $query->where(function ($subQuery) use ($like) {
-                $subQuery->whereRaw(
+        $communities = Community::with('creator')
+            ->visibleTo(Auth::user())
+            ->withCount(['posts', 'moderators'])
+            ->when($category, function ($query, $category) {
+                $query->where('category', $category);
+            })
+            ->when($search, function ($query, $search) {
+                $search = mb_strtolower(trim(preg_replace('/\s+/', ' ', str_replace('-', ' ', $search))));
+                if ($search === '') {
+                    return;
+                }
+                $like = "%{$search}%";
+                $query->where(function ($subQuery) use ($like) {
+                    $subQuery->whereRaw(
                         "REPLACE(LOWER(name), '-', ' ') LIKE ?",
                         [$like]
                     )
@@ -96,14 +63,14 @@ class CommunityController extends Controller
                         "REPLACE(LOWER(COALESCE(description, '')), '-', ' ') LIKE ?",
                         [$like]
                     );
-            });
-        })
-        ->latest()
-        ->paginate(9)
-        ->withQueryString();
+                });
+            })
+            ->latest()
+            ->paginate(9)
+            ->withQueryString();
 
-    return view('communities.index', compact('communities', 'search', 'category', 'trendingCommunities'));
-}
+        return view('communities.index', compact('communities', 'search', 'category', 'trendingCommunities'));
+    }
     public function create(): View
     {
         return view('communities.create');
@@ -163,36 +130,23 @@ class CommunityController extends Controller
             : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 10);
 
         $moderators = $canViewContent ? $community->moderators()->get() : collect();
+        $moderatorIds = $moderators->pluck('id')->map(fn ($id) => (int) $id)->all();
         $members = $canViewContent
-            ? $community->members()->withPivot('role')->latest('community_members.created_at')->get()
-            : collect();
+            ? $community->members()
+                ->withPivot('role')
+                ->latest('community_members.created_at')
+                ->paginate(20, ['*'], 'members_page')
+                ->withQueryString()
+                ->appends(['tab' => 'anggota'])
+            : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 20);
 
         $rules = $canViewContent ? ($community->rules ?? []) : [];
         $about = $canViewContent ? ($community->about ?? $community->description) : null;
         $openModerationCount = 0;
 
         if ($canViewContent && $user && ($user->isAdmin() || $user->isAuthorizedOf($community->id)) && SafeSchema::hasTable('reports')) {
-            $openModerationCount = Report::whereIn('status', ['new', 'reviewed'])
-                ->where(function ($q) use ($community) {
-                    $q->where(function ($sub) use ($community) {
-                        $sub->where('reportable_type', 'post')
-                            ->whereExists(function ($exists) use ($community) {
-                                $exists->selectRaw('1')
-                                    ->from('posts')
-                                    ->whereColumn('posts.id', 'reports.reportable_id')
-                                    ->where('posts.community_id', $community->id);
-                            });
-                    })->orWhere(function ($sub) use ($community) {
-                        $sub->where('reportable_type', 'comment')
-                            ->whereExists(function ($exists) use ($community) {
-                                $exists->selectRaw('1')
-                                    ->from('comments')
-                                    ->join('posts', 'posts.id', '=', 'comments.post_id')
-                                    ->whereColumn('comments.id', 'reports.reportable_id')
-                                    ->where('posts.community_id', $community->id);
-                            });
-                    });
-                })
+            $openModerationCount = Report::forCommunity($community)
+                ->whereIn('status', ['new', 'reviewed'])
                 ->count();
         }
 
@@ -202,6 +156,7 @@ class CommunityController extends Controller
             'isMember',
             'canViewContent',
             'moderators',
+            'moderatorIds',
             'members',
             'rules',
             'about',
@@ -221,20 +176,42 @@ class CommunityController extends Controller
     {
         Gate::authorize('assignModerator', $community);
 
-        $email = trim((string) $request->input('email', ''));
-        if (!$email || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $identifier = ltrim(trim((string) ($request->input('query') ?? $request->input('email', ''))), '@');
+        if ($identifier === '') {
             return response()->json([
                 'success' => false,
-                'message' => 'Masukkan alamat email yang valid.',
+                'message' => 'Masukkan alamat email atau username pengguna.',
             ], 422);
         }
 
-        $user = User::where('email', $email)->first();
-        if (!$user) {
+        $normalized = mb_strtolower($identifier);
+        $user = User::query()
+            ->whereRaw('LOWER(email) = ?', [$normalized])
+            ->orWhere(function ($query) use ($normalized) {
+                $query->whereNotNull('username')
+                    ->whereRaw('LOWER(username) = ?', [$normalized]);
+            })
+            ->first();
+
+        if (! $user) {
             return response()->json([
                 'success' => false,
-                'message' => 'Pengguna dengan email tersebut tidak ditemukan di sistem.',
+                'message' => 'Pengguna dengan email atau username tersebut tidak ditemukan di sistem.',
             ], 404);
+        }
+
+        if ($user->isBlocked()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pengguna yang sedang diblokir tidak dapat diangkat menjadi moderator.',
+            ], 422);
+        }
+
+        if (! $community->isMember($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pengguna harus sudah bergabung sebagai anggota komunitas terlebih dahulu sebelum diangkat menjadi moderator.',
+            ], 422);
         }
 
         return response()->json([
@@ -243,6 +220,7 @@ class CommunityController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'username' => $user->username ?? '',
                 'initial' => strtoupper(substr($user->name, 0, 2)),
                 'is_owner' => $user->id === $community->created_by,
             ],
@@ -253,6 +231,10 @@ class CommunityController extends Controller
     {
         Gate::authorize('update', $community);
         $validated = $request->validated();
+
+        if ($request->has('moderators')) {
+            Gate::authorize('assignModerator', $community);
+        }
 
         DB::transaction(function () use ($request, $community, $validated) {
             if ($request->hasFile('banner')) {
@@ -277,72 +259,18 @@ class CommunityController extends Controller
                 'github' => $validated['github'] ?? ($currentAbout['github'] ?? null),
             ]);
 
-            // Update Aturan (Rules) berbarengan
             if ($request->has('rules')) {
-                $community->rules = $this->sanitizeRules($request->input('rules'));
+                $community->rules = CommunityService::sanitizeRules($request->input('rules'));
             }
 
             $community->save();
 
-            // Update Moderator (berbarengan)
             if ($request->has('moderators')) {
-                Gate::authorize('assignModerator', $community);
-                $submittedModIds = array_map('intval', (array) $request->input('moderators', []));
-                $ownerId = (int) $community->created_by;
-
-                // Pastikan owner selalu ada dalam daftar moderator/admin
-                if (!in_array($ownerId, $submittedModIds, true)) {
-                    $submittedModIds[] = $ownerId;
-                }
-
-                // Ambil semua pengguna yang saat ini memegang role moderator/admin
-                $currentMods = $community->members()
-                    ->wherePivotIn('role', ['admin', 'moderator'])
-                    ->get();
-
-                // 1. Yang sebelumnya moderator tapi tidak ada di submittedModIds (dan bukan owner): turunkan role jadi member
-                foreach ($currentMods as $mod) {
-                    if ($mod->id !== $ownerId && !in_array($mod->id, $submittedModIds, true)) {
-                        $community->members()->updateExistingPivot($mod->id, ['role' => 'member']);
-                        ModerationNotification::send(
-                            actor: Auth::user(),
-                            actionType: 'remove_moderator',
-                            targetUser: $mod,
-                            community: $community
-                        );
-                    }
-                }
-
-                // 2. Beri hak moderator untuk yang terdaftar di submittedModIds
-                foreach ($submittedModIds as $modId) {
-                    if ($modId === $ownerId) {
-                        if ($community->isMember(User::find($ownerId))) {
-                            $community->members()->updateExistingPivot($ownerId, ['role' => 'admin']);
-                        } else {
-                            $community->members()->attach($ownerId, ['role' => 'admin']);
-                        }
-                        continue;
-                    }
-
-                    $user = User::find($modId);
-                    if ($user) {
-                        $wasMod = $currentMods->contains('id', $user->id);
-                        if ($community->isMember($user)) {
-                            $community->members()->updateExistingPivot($user->id, ['role' => 'moderator']);
-                        } else {
-                            $community->members()->attach($user->id, ['role' => 'moderator']);
-                        }
-
-                        if (!$wasMod) {
-                            ModerationNotification::send(
-                                actor: Auth::user(),
-                                actionType: 'add_moderator',
-                                targetUser: $user,
-                                community: $community
-                            );
-                        }
-                    }
-                }
+                CommunityService::syncModerators(
+                    community: $community,
+                    submittedModIds: (array) $request->input('moderators', []),
+                    actor: Auth::user()
+                );
             }
         });
 
@@ -353,11 +281,10 @@ class CommunityController extends Controller
     public function destroy(Community $community): RedirectResponse
     {
         Gate::authorize('delete', $community);
-        ImageService::delete($community->banner_path);
-        ImageService::delete($community->avatar_path);
         $name = $community->name;
         $deletedByGlobalAdmin = Auth::user()->isAdmin() && Auth::id() !== $community->created_by;
-        $community->delete();
+
+        CommunityService::deleteCommunity($community);
 
         $suffix = $deletedByGlobalAdmin ? ' oleh Administrator.' : '.';
 
@@ -374,7 +301,7 @@ class CommunityController extends Controller
                 'message' => 'Minimal 3 karakter.',
             ]);
         }
-        if (!preg_match('/^[a-z0-9_-]+$/', $name)) {
+        if (! preg_match('/^[a-z0-9_-]+$/', $name)) {
             return response()->json([
                 'available' => false,
                 'message' => 'Hanya huruf, angka, (-), dan (_).',
@@ -382,21 +309,23 @@ class CommunityController extends Controller
         }
         $currentId = $request->query('current_id');
         $exists = Community::where('name', $name)
-            ->when($currentId, fn($q) => $q->where('id', '!=', $currentId))
+            ->when($currentId, fn ($q) => $q->where('id', '!=', $currentId))
             ->exists();
 
         return response()->json([
-            'available' => !$exists,
+            'available' => ! $exists,
             'message' => $exists ? 'Nama sudah terpakai!' : 'Nama tersedia',
         ]);
     }
 
-    public function moderatorsIndex(Community $community): View
+    public function moderatorsIndex(Community $community): RedirectResponse
     {
         Gate::authorize('assignModerator', $community);
-        $moderators = $community->moderators()->get();
 
-        return view('communities.moderators', compact('community', 'moderators'));
+        return redirect()->route('communities.edit', [
+            'community' => $community->name,
+            'tab' => 'moderator',
+        ]);
     }
 
     public function addModerator(AddModeratorRequest $request, Community $community): JsonResponse|RedirectResponse
@@ -514,37 +443,11 @@ class CommunityController extends Controller
     {
         Gate::authorize('manageRules', $community);
 
-        $community->rules = $this->sanitizeRules($request->input('rules'));
+        $community->rules = CommunityService::sanitizeRules($request->input('rules'));
         $community->save();
 
         return redirect()->route('communities.edit', ['community' => $community->name, 'tab' => 'aturan'])
             ->with('success', 'Aturan komunitas berhasil diperbarui.');
-    }
-
-    private function sanitizeRules(mixed $rawRules): array
-    {
-        if (is_string($rawRules)) {
-            $rawRules = json_decode($rawRules, true) ?? [];
-        }
-
-        if (!is_array($rawRules)) {
-            return [];
-        }
-
-        $cleanedRules = [];
-        foreach ($rawRules as $idx => $r) {
-            $text = is_array($r) ? trim($r['text'] ?? $r['title'] ?? '') : trim((string) $r);
-            if ($text !== '') {
-                $cleanedRules[] = [
-                    'id' => is_array($r) ? (string) ($r['id'] ?? (time() . $idx)) : (string) (time() . $idx),
-                    'title' => $text,
-                    'text' => $text,
-                    'description' => is_array($r) && !empty($r['description']) ? trim((string) $r['description']) : null,
-                ];
-            }
-        }
-
-        return $cleanedRules;
     }
 
     public function addRule(CommunityRuleRequest $request, Community $community): JsonResponse|RedirectResponse

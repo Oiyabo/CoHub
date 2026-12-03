@@ -177,10 +177,28 @@ class CommunityTest extends TestCase
         $comm->members()->attach($creator->id, ['role' => 'admin']);
 
         $modUser = User::factory()->create();
+        $comm->members()->attach($modUser->id, ['role' => 'member']);
+        $outsider = User::factory()->create();
+
         $rules = [
             ['id' => '1', 'title' => 'Aturan Pertama', 'description' => 'Jangan berisik'],
             ['id' => '2', 'title' => 'Aturan Kedua', 'description' => 'Tetap sopan'],
         ];
+
+        // Non-member tidak boleh langsung dijadikan moderator lewat update()
+        $this->actingAs($creator)->from(route('communities.edit', $comm->name))
+            ->put(route('communities.update', $comm->name), [
+                'name' => 'comm-multi-update',
+                'description' => 'Deskripsi baru',
+                'category' => 'Teknologi',
+                'is_private' => 0,
+                'rules' => json_encode($rules),
+                'moderators' => [$outsider->id],
+            ])
+            ->assertRedirect(route('communities.edit', $comm->name))
+            ->assertSessionHasErrors('moderators');
+
+        $this->assertFalse($comm->fresh()->isModerator($outsider));
 
         $response = $this->actingAs($creator)->put(route('communities.update', $comm->name), [
             'name' => 'comm-multi-update',
@@ -209,15 +227,52 @@ class CommunityTest extends TestCase
             'created_by' => $creator->id,
             'is_private' => false,
         ]);
-        $targetUser = User::factory()->create(['email' => 'target@example.com']);
-
-        $res = $this->actingAs($creator)->postJson(route('communities.moderators.lookup', $comm->name), [
+        $targetUser = User::factory()->create([
             'email' => 'target@example.com',
+            'username' => 'target_member',
+        ]);
+        $outsider = User::factory()->create([
+            'email' => 'outsider@example.com',
+            'username' => 'outsider_user',
+        ]);
+        $blockedMember = User::factory()->create([
+            'email' => 'blocked@example.com',
+            'is_blocked' => true,
         ]);
 
-        $res->assertOk();
-        $res->assertJsonPath('success', true);
-        $res->assertJsonPath('user.email', 'target@example.com');
+        // Belum jadi member -> ditolak 422
+        $this->actingAs($creator)->postJson(route('communities.moderators.lookup', $comm->name), [
+            'email' => 'target@example.com',
+        ])->assertStatus(422);
+
+        $comm->members()->attach($targetUser->id, ['role' => 'member']);
+        $comm->members()->attach($blockedMember->id, ['role' => 'member']);
+
+        // Member terblokir -> ditolak 422
+        $this->actingAs($creator)->postJson(route('communities.moderators.lookup', $comm->name), [
+            'email' => 'blocked@example.com',
+        ])->assertStatus(422);
+
+        // Lookup member via email
+        $resEmail = $this->actingAs($creator)->postJson(route('communities.moderators.lookup', $comm->name), [
+            'email' => 'target@example.com',
+        ]);
+        $resEmail->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('user.email', 'target@example.com');
+
+        // Lookup member via username
+        $resUsername = $this->actingAs($creator)->postJson(route('communities.moderators.lookup', $comm->name), [
+            'query' => '@target_member',
+        ]);
+        $resUsername->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('user.username', 'target_member');
+
+        // Non-member lookup via username -> ditolak 422
+        $this->actingAs($creator)->postJson(route('communities.moderators.lookup', $comm->name), [
+            'query' => $outsider->username,
+        ])->assertStatus(422);
     }
 
     public function test_private_community_is_hidden_from_public_list_and_sidebar_for_guests_and_non_members(): void
@@ -688,5 +743,110 @@ class CommunityTest extends TestCase
         ]);
         $this->assertSame(\Illuminate\Support\Facades\Storage::disk('public')->url('community-avatars/local.webp'), $localComm->avatar_url);
         $this->assertNull($localComm->banner_url);
+    }
+
+    public function test_moderators_index_redirects_to_unified_community_settings(): void
+    {
+        $creator = User::factory()->create();
+        $comm = Community::create([
+            'name' => 'comm-mod-redirect',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+        ]);
+        $comm->members()->attach($creator->id, ['role' => 'admin']);
+
+        $this->actingAs($creator)
+            ->get(route('communities.moderators.index', $comm->name))
+            ->assertRedirect(route('communities.edit', ['community' => $comm->name, 'tab' => 'moderator']));
+    }
+
+    public function test_modal_community_create_validation_failure_reopens_modal_with_old_input(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->from(route('dashboard'))
+            ->post(route('communities.store'), [
+                '_community_form' => 'modal',
+                'name' => 'ab',
+                'category' => 'Teknologi',
+                'description' => 'Deskripsi tersimpan',
+            ])
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHasErrors('name');
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('createCommunityOpen = true', false)
+            ->assertSee('Deskripsi tersimpan');
+    }
+
+    public function test_destroying_community_cleans_up_assets_and_related_reports(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $creator = User::factory()->create();
+        $reporter = User::factory()->create();
+
+        \Illuminate\Support\Facades\Storage::disk('public')->put('community-avatars/av.webp', 'av');
+        \Illuminate\Support\Facades\Storage::disk('public')->put('community-banners/bn.webp', 'bn');
+        \Illuminate\Support\Facades\Storage::disk('public')->put('post-images/p1.webp', 'p1');
+
+        $comm = Community::create([
+            'name' => 'comm-cleanup-test',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+            'avatar_path' => 'community-avatars/av.webp',
+            'banner_path' => 'community-banners/bn.webp',
+        ]);
+        $comm->members()->attach($creator->id, ['role' => 'admin']);
+
+        $post = Post::create([
+            'user_id' => $creator->id,
+            'community_id' => $comm->id,
+            'title' => 'Post untuk dibersihkan',
+            'content' => 'Isi post',
+            'status' => 'published',
+        ]);
+        $post->images()->create(['image_path' => 'post-images/p1.webp']);
+
+        $comment = Comment::create([
+            'user_id' => $creator->id,
+            'post_id' => $post->id,
+            'content' => 'Komentar untuk dibersihkan',
+        ]);
+
+        \App\Models\Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'community',
+            'reportable_id' => $comm->id,
+            'reason' => 'Spam komunitas',
+            'status' => 'new',
+        ]);
+        \App\Models\Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'post',
+            'reportable_id' => $post->id,
+            'reason' => 'Spam post',
+            'status' => 'new',
+        ]);
+        \App\Models\Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'comment',
+            'reportable_id' => $comment->id,
+            'reason' => 'Spam komentar',
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($creator)
+            ->delete(route('communities.destroy', $comm->name))
+            ->assertRedirect(route('communities.index'));
+
+        $this->assertDatabaseMissing('communities', ['id' => $comm->id]);
+        $this->assertDatabaseCount('reports', 0);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertMissing('community-avatars/av.webp');
+        \Illuminate\Support\Facades\Storage::disk('public')->assertMissing('community-banners/bn.webp');
+        \Illuminate\Support\Facades\Storage::disk('public')->assertMissing('post-images/p1.webp');
     }
 }
