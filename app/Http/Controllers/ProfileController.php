@@ -165,13 +165,12 @@ class ProfileController extends Controller
             $newAvatar = ImageService::compressAndStore(
                 $request->file('avatar'),
                 'avatars',
-                maxWidth: 400,
-                disk: 'public'
+                maxWidth: 400
             );
             $user->avatar_path = $newAvatar;
 
-            if ($oldAvatar) {
-                ImageService::delete($oldAvatar, disk: 'public');
+            if ($oldAvatar && ! User::whereKeyNot($user->id)->where('avatar_path', $oldAvatar)->exists()) {
+                ImageService::delete($oldAvatar);
             }
         }
 
@@ -180,13 +179,12 @@ class ProfileController extends Controller
             $newBanner = ImageService::compressAndStore(
                 $request->file('banner'),
                 'banners',
-                maxWidth: 1600,
-                disk: 'public'
+                maxWidth: 1600
             );
             $user->banner_path = $newBanner;
 
-            if ($oldBanner) {
-                ImageService::delete($oldBanner, disk: 'public');
+            if ($oldBanner && ! User::whereKeyNot($user->id)->where('banner_path', $oldBanner)->exists()) {
+                ImageService::delete($oldBanner);
             }
         }
 
@@ -204,10 +202,21 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+        $avatarPath = $user->avatar_path;
+        $bannerPath = $user->banner_path;
+        $userId = $user->id;
 
         Auth::logout();
 
         $user->delete();
+
+        if ($avatarPath && ! User::whereKeyNot($userId)->where('avatar_path', $avatarPath)->exists()) {
+            ImageService::delete($avatarPath);
+        }
+
+        if ($bannerPath && ! User::whereKeyNot($userId)->where('banner_path', $bannerPath)->exists()) {
+            ImageService::delete($bannerPath);
+        }
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

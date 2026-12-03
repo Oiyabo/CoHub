@@ -561,4 +561,132 @@ class CommunityTest extends TestCase
             ->assertRedirect(route('communities.index'));
         $this->assertDatabaseMissing('communities', ['id' => $comm->id]);
     }
+
+    public function test_communities_index_search_is_case_insensitive_and_ignores_hyphens(): void
+    {
+        $creator = User::factory()->create();
+
+        Community::create([
+            'name' => 'web-design-club',
+            'description' => 'Belajar UI dan UX bersama',
+            'category' => 'Desain',
+            'created_by' => $creator->id,
+            'is_private' => false,
+        ]);
+
+        Community::create([
+            'name' => 'web-design-secret',
+            'description' => 'Rahasia privat',
+            'category' => 'Desain',
+            'created_by' => $creator->id,
+            'is_private' => true,
+        ]);
+
+        $res = $this->get(route('communities.index', ['search' => 'Web Design']));
+        $res->assertOk();
+        $res->assertSee('c/web-design-club');
+        $res->assertDontSee('c/web-design-secret');
+    }
+
+    public function test_left_sidebar_shows_only_joined_communities_and_right_sidebar_shows_up_to_5_public_communities(): void
+    {
+        $creator = User::factory()->create();
+        $member = User::factory()->create();
+
+        $joined = Community::create([
+            'name' => 'comm-joined-only',
+            'description' => 'Joined',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+            'is_private' => false,
+        ]);
+        $joined->members()->attach($member->id, ['role' => 'member']);
+
+        for ($i = 1; $i <= 5; $i++) {
+            $pub = Community::create([
+                'name' => "comm-public-{$i}",
+                'description' => "Public {$i}",
+                'category' => 'Teknologi',
+                'created_by' => $creator->id,
+                'is_private' => false,
+            ]);
+            Post::create([
+                'user_id' => $creator->id,
+                'community_id' => $pub->id,
+                'title' => "Post {$i}",
+                'content' => "Body {$i}",
+                'status' => 'published',
+            ]);
+        }
+
+        Community::create([
+            'name' => 'comm-public-6',
+            'description' => 'Public 6',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+            'is_private' => false,
+        ]);
+
+        Community::create([
+            'name' => 'comm-closed-side',
+            'description' => 'Closed',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+            'is_private' => false,
+            'is_closed' => true,
+        ]);
+
+        Community::create([
+            'name' => 'comm-private-side',
+            'description' => 'Private',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+            'is_private' => true,
+        ]);
+
+        $res = $this->actingAs($member)->get(route('dashboard'));
+        $res->assertOk();
+
+        // Left sidebar only has joined community link with title="c/comm-joined-only"
+        $res->assertSee('title="c/comm-joined-only"', false);
+        $res->assertDontSee('title="c/comm-public-1"', false);
+        $res->assertDontSee('title="c/comm-private-side"', false);
+        $res->assertDontSee('title="c/comm-closed-side"', false);
+
+        // Right sidebar shows top 5 public active communities (with 1 post each > joined with 0) and excludes joined #6 / closed / private
+        $res->assertDontSee('c/comm-closed-side');
+        $res->assertDontSee('c/comm-private-side');
+        $res->assertSee('c/comm-public-1');
+        $res->assertSee('c/comm-public-5');
+        $res->assertDontSee('c/comm-public-6');
+    }
+
+    public function test_community_avatar_and_banner_url_support_external_public_and_s3_consistently(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $creator = User::factory()->create();
+
+        $externalComm = Community::create([
+            'name' => 'comm-external-img',
+            'description' => 'External',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+            'avatar_path' => 'https://example.com/avatar.png',
+            'banner_path' => 'https://example.com/banner.png',
+        ]);
+        $this->assertSame('https://example.com/avatar.png', $externalComm->avatar_url);
+        $this->assertSame('https://example.com/banner.png', $externalComm->banner_url);
+
+        \Illuminate\Support\Facades\Storage::disk('public')->put('community-avatars/local.webp', 'img');
+        $localComm = Community::create([
+            'name' => 'comm-local-img',
+            'description' => 'Local',
+            'category' => 'Teknologi',
+            'created_by' => $creator->id,
+            'avatar_path' => 'community-avatars/local.webp',
+            'banner_path' => 'community-banners/missing.webp',
+        ]);
+        $this->assertSame(\Illuminate\Support\Facades\Storage::disk('public')->url('community-avatars/local.webp'), $localComm->avatar_url);
+        $this->assertNull($localComm->banner_url);
+    }
 }

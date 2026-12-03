@@ -65,14 +65,10 @@
         </div>
 
         <div class="space-y-3">
-            @forelse($globalCommunities as $comm)
+            @forelse($featuredCommunities as $comm)
                 @php
                     $initial = strtoupper(substr($comm->name, 0, 2));
-
-                    $isMember = auth()->check() &&
-                        auth()->user()->joinedCommunities()
-                            ->where('communities.id', $comm->id)
-                            ->exists();
+                    $isMember = isset($joinedCommunityIds) && $joinedCommunityIds->contains($comm->id);
                 @endphp
 
                 <div class="flex items-center justify-between gap-2.5 p-2 rounded-2xl hover:bg-slate-50 transition">

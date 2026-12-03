@@ -232,7 +232,7 @@ class CommentModuleTest extends TestCase
         $this->assertStringContainsString('[komentar telah dihapus]', $ajaxResponse->json('html'));
     }
 
-    public function test_home_and_dashboard_display_comment_preview_without_comment_form_and_card_is_clickable(): void
+    public function test_home_and_dashboard_only_display_posts_without_comment_list_or_form_and_card_is_clickable(): void
     {
         $user = $this->createUser();
         $post = $this->createPost($user);
@@ -256,8 +256,9 @@ class CommentModuleTest extends TestCase
         $welcomeRes->assertOk();
         $welcomeRes->assertSee($post->title);
         $welcomeRes->assertSee('2 Komentar');
-        $welcomeRes->assertSee('Komentar Rahasia Beranda');
+        $welcomeRes->assertDontSee('Komentar Rahasia Beranda');
         $welcomeRes->assertDontSee('Balasan Rahasia Beranda');
+        $welcomeRes->assertDontSee('Lihat semua komentar');
         $welcomeRes->assertDontSee('Tulis komentarmu...');
         $welcomeRes->assertDontSee('data-comment-ajax="store"', false);
         $welcomeRes->assertSee('cursor-pointer');
@@ -268,8 +269,9 @@ class CommentModuleTest extends TestCase
         $dashboardRes->assertOk();
         $dashboardRes->assertSee($post->title);
         $dashboardRes->assertSee('2 Komentar');
-        $dashboardRes->assertSee('Komentar Rahasia Beranda');
+        $dashboardRes->assertDontSee('Komentar Rahasia Beranda');
         $dashboardRes->assertDontSee('Balasan Rahasia Beranda');
+        $dashboardRes->assertDontSee('Lihat semua komentar');
         $dashboardRes->assertDontSee('Tulis komentarmu...');
         $dashboardRes->assertDontSee('data-comment-ajax="store"', false);
         $dashboardRes->assertSee('cursor-pointer');
@@ -283,5 +285,93 @@ class CommentModuleTest extends TestCase
         $detailRes->assertSee('Balasan Rahasia Beranda');
         $detailRes->assertSee('Tulis komentarmu...');
         $detailRes->assertSee('data-comment-ajax="store"', false);
+    }
+
+    public function test_comment_validation_enforces_5000_char_limit_on_store_reply_and_update(): void
+    {
+        $user = $this->createUser();
+        $post = $this->createPost($user);
+        $existing = Comment::create([
+            'user_id' => $user->id,
+            'post_id' => $post->id,
+            'content' => 'Komentar awal',
+        ]);
+
+        $tooLong = str_repeat('a', 5001);
+
+        $this->actingAs($user)
+            ->postJson(route('comments.store', $post), ['content' => $tooLong])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('content');
+
+        $this->actingAs($user)
+            ->postJson(route('comments.reply', $existing), ['content' => $tooLong])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('content');
+
+        $this->actingAs($user)
+            ->patchJson(route('comments.update', $existing), ['content' => $tooLong])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('content');
+    }
+
+    public function test_cannot_reply_to_comment_on_draft_or_hidden_post(): void
+    {
+        $user = $this->createUser();
+
+        $draftPost = Post::create([
+            'user_id' => $user->id,
+            'title' => 'Draft Post',
+            'content' => 'Draft Content',
+            'status' => 'draft',
+        ]);
+        $draftComment = Comment::create([
+            'user_id' => $user->id,
+            'post_id' => $draftPost->id,
+            'content' => 'Komentar draft',
+        ]);
+
+        $this->actingAs($user)
+            ->postJson(route('comments.reply', $draftComment), ['content' => 'Balasan ilegal'])
+            ->assertStatus(403);
+
+        $hiddenPost = Post::create([
+            'user_id' => $user->id,
+            'title' => 'Hidden Post',
+            'content' => 'Hidden Content',
+            'status' => 'hidden',
+        ]);
+        $hiddenComment = Comment::create([
+            'user_id' => $user->id,
+            'post_id' => $hiddenPost->id,
+            'content' => 'Komentar hidden',
+        ]);
+
+        $this->actingAs($user)
+            ->postJson(route('comments.reply', $hiddenComment), ['content' => 'Balasan ilegal'])
+            ->assertStatus(403);
+
+        $this->assertDatabaseCount('comments', 2);
+    }
+
+    public function test_posts_and_comments_from_posts_hidden_user_are_blocked_for_non_admins(): void
+    {
+        $author = $this->createUser(['posts_hidden' => true]);
+        $visitor = $this->createUser();
+        $admin = $this->createUser(['role' => 'admin']);
+        $post = $this->createPost($author);
+
+        Comment::create([
+            'user_id' => $visitor->id,
+            'post_id' => $post->id,
+            'content' => 'Komentar pada author hidden',
+        ]);
+
+        $this->get(route('posts.show', $post))->assertNotFound();
+        $this->actingAs($visitor)->get(route('posts.show', $post))->assertNotFound();
+        $this->actingAs($visitor)->getJson(route('comments.index', ['post' => $post, 'page' => 1]))->assertNotFound();
+
+        $this->actingAs($admin)->get(route('posts.show', $post))->assertOk();
+        $this->actingAs($admin)->getJson(route('comments.index', ['post' => $post, 'page' => 1]))->assertOk();
     }
 }

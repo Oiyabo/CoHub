@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\Facades\DB;
 
 class PostFeed
 {
@@ -100,8 +101,15 @@ class PostFeed
                 );
             }
 
+            $hasCommentHidden = SafeSchema::hasColumn('comments', 'is_hidden');
+            $hiddenFilterSql = $hasCommentHidden
+                ? (DB::connection()->getDriverName() === 'pgsql'
+                    ? ' and comments.is_hidden is false'
+                    : ' and comments.is_hidden = 0')
+                : '';
+
             $query->orderByRaw(
-                "((select count(*) from comments where comments.post_id = posts.id and comments.deleted_at is null)"
+                "((select count(*) from comments where comments.post_id = posts.id and comments.deleted_at is null{$hiddenFilterSql})"
                 . " + (select count(*) from votes where votes.post_id = posts.id and votes.vote_type = 'upvote')) desc"
             )->orderBy('posts.created_at', 'desc')->orderBy('posts.id', 'desc');
         }

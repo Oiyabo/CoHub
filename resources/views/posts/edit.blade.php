@@ -6,13 +6,17 @@
         <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs"
              x-data="{
                 content: @js(old('content', $post->content)),
-                selectedImages: []
+                selectedImages: [],
+                submitting: false,
+                submitAction: 'save'
              }">
 
             <h1 class="text-base font-bold text-slate-800">Edit postingan</h1>
             <p class="text-xs text-slate-400 mt-0.5">{{ $post->community ? 'c/'.$post->community->name : 'Postingan umum' }}</p>
 
             <form method="POST" action="{{ route('posts.update', $post) }}" enctype="multipart/form-data"
+                  @submit="if (submitting) { $event.preventDefault(); return; } submitAction = $event.submitter?.dataset?.submitAction || 'save'; setTimeout(() => { submitting = true; }, 0)"
+                  @pageshow.window="submitting = false"
                   class="mt-4 space-y-4">
                 @csrf
                 @method('PATCH')
@@ -134,17 +138,29 @@
                             x-text="content.length + ' / 500'"></span>
 
                         <button type="submit"
-                                class="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-all">
-                            Simpan perubahan
+                                data-submit-action="save"
+                                :disabled="submitting"
+                                class="inline-flex items-center gap-1.5 px-5 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 disabled:cursor-not-allowed text-slate-700 font-semibold text-xs rounded-xl transition-all">
+                            <svg x-show="submitting && submitAction === 'save'" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" style="display: none;">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                            </svg>
+                            <span x-text="submitting && submitAction === 'save' ? 'Menyimpan...' : 'Simpan perubahan'">Simpan perubahan</span>
                         </button>
 
                         @if ($post->status === 'draft')
                             <button type="submit"
                                     name="action"
                                     value="publish"
+                                    data-submit-action="publish"
+                                    :disabled="submitting"
                                     onclick="return confirm('Publikasikan postingan ini?')"
-                                    class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-sm transition-all">
-                                Publikasikan
+                                    class="inline-flex items-center gap-1.5 px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-xs rounded-xl shadow-sm transition-all">
+                                <svg x-show="submitting && submitAction === 'publish'" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" style="display: none;">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                                </svg>
+                                <span x-text="submitting && submitAction === 'publish' ? 'Mempublikasikan...' : 'Publikasikan'">Publikasikan</span>
                             </button>
                         @endif
                     </div>

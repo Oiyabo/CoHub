@@ -74,7 +74,7 @@
         <div class="flex items-start gap-5">
 
             <aside class="hidden sm:flex flex-col items-center gap-2.5 w-12 shrink-0 sticky top-20 select-none py-1">
-                @foreach($globalCommunities as $comm)
+                @foreach($joinedCommunities as $comm)
                     @php
                         $code = strtoupper(substr($comm->name, 0, 2));
                         $isCurrent = request()->is('c/' . $comm->name . '*');

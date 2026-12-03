@@ -110,11 +110,51 @@ class ImageService
         return $relativePath;
     }
 
+    public static function url(?string $path, bool $useAssetForPublic = false, bool $nullIfMissingOnPublic = false): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+
+        $cleanPath = ltrim($path, '/');
+        if (str_starts_with($cleanPath, 'storage/')) {
+            $cleanPath = substr($cleanPath, 8);
+        }
+
+        if (Storage::disk('public')->exists($cleanPath)) {
+            return $useAssetForPublic
+                ? asset('storage/' . $cleanPath)
+                : Storage::disk('public')->url($cleanPath);
+        }
+
+        if (filled(config('filesystems.disks.s3.bucket'))) {
+            return Storage::disk('s3')->url($cleanPath);
+        }
+
+        if ($nullIfMissingOnPublic) {
+            return null;
+        }
+
+        return $useAssetForPublic
+            ? asset('storage/' . $cleanPath)
+            : Storage::disk('public')->url($cleanPath);
+    }
+
     public static function delete(?string $path, ?string $disk = null): void
     {
-        $disk = $disk ?? (filled(config('filesystems.disks.s3.bucket')) ? 's3' : 'public');
-        if ($path && Storage::disk($disk)->exists($path)) {
-            Storage::disk($disk)->delete($path);
+        $defaultDisk = filled(config('filesystems.disks.s3.bucket')) ? 's3' : 'public';
+        $targetDisk = $disk ?? $defaultDisk;
+
+        if ($path && Storage::disk($targetDisk)->exists($path)) {
+            Storage::disk($targetDisk)->delete($path);
+        }
+
+        if ($disk === null && $defaultDisk !== 'public' && $path && Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
         }
     }
 }

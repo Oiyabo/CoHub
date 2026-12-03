@@ -691,4 +691,35 @@ class NotificationTest extends TestCase
             ->assertOk()
             ->assertSee($admin->name);
     }
+
+    public function test_navbar_unread_badge_excludes_unauthorized_moderation_notifications(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $regularUser = User::factory()->create(['role' => 'user']);
+        $voter = User::factory()->create(['role' => 'user']);
+
+        $post = \App\Models\Post::create([
+            'user_id' => $regularUser->id,
+            'title' => 'Post Badge Test',
+            'content' => 'Konten',
+            'status' => 'published',
+        ]);
+
+        // Upvote generates 1 legitimate unread vote notification for regularUser
+        $this->actingAs($voter)->postJson(route('api.posts.vote', $post), ['vote_type' => 'upvote'])->assertOk();
+
+        // Manually deliver an admin/moderator-only moderation notification to regularUser (should remain hidden)
+        $regularUser->notify(new \App\Notifications\ModerationNotification(
+            actor: $admin,
+            actionType: 'delete_post',
+            targetUser: $voter,
+        ));
+
+        $this->assertSame(2, $regularUser->unreadNotifications()->count());
+        $this->assertSame(1, \App\Http\Controllers\NotificationController::visibleUnreadCountFor($regularUser));
+
+        $dash = $this->actingAs($regularUser)->get(route('dashboard'));
+        $dash->assertOk();
+        $this->assertMatchesRegularExpression('/Notifikasi[\s\S]*?>\s*1\s*<\/span>/', $dash->getContent());
+    }
 }

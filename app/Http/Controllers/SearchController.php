@@ -33,7 +33,7 @@ class SearchController extends Controller
 
         $postsQuery = Post::query()
             ->with([
-                'user:id,name,username',
+                'user:id,name,username,avatar_path',
                 $communitySelect,
             ])
             ->withCount([

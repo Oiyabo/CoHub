@@ -19,6 +19,7 @@ class CommentController extends Controller
             Gate::authorize('view', $post->community);
         }
 
+        $post->loadMissing('user');
         $viewer = $request->user();
         $postStatus = $post->status ?? 'published';
 
@@ -30,7 +31,11 @@ class CommentController extends Controller
             abort(404);
         }
 
-        $post->load(['user.moderatedCommunities', 'community', 'votes', 'comments.user', 'comments.votes']);
+        if (SafeSchema::hasColumn('users', 'posts_hidden') && ($post->user?->posts_hidden ?? false) && ! ($viewer && $viewer->isAdmin())) {
+            abort(404);
+        }
+
+        $post->load(['user.moderatedCommunities', 'community', 'votes', 'comments.user.moderatedCommunities', 'comments.votes']);
         $post->buildCommentTree();
 
         $page = max(1, (int) $request->query('page', 1));
@@ -78,7 +83,7 @@ class CommentController extends Controller
         }
 
         $validated = $request->validate([
-            'content' => ['required', 'string'],
+            'content' => ['required', 'string', 'max:5000'],
         ]);
 
         $comment = $post->comments()->create([
@@ -111,7 +116,15 @@ class CommentController extends Controller
 
     public function reply(Request $request, Comment $comment)
     {
+        $comment->loadMissing('post.community');
         Gate::authorize('create', [Comment::class, $comment->post]);
+
+        if (! $comment->post || ($comment->post->status ?? 'published') !== 'published') {
+            $msg = 'Komentar tidak dapat ditambahkan pada postingan ini.';
+            return $request->expectsJson()
+                ? response()->json(['message' => $msg], 403)
+                : back()->with('error', $msg);
+        }
 
         if ($comment->deleted_at !== null || $comment->isHidden()) {
             $msg = 'Komentar ini tidak dapat dibalas.';
@@ -128,7 +141,7 @@ class CommentController extends Controller
         }
 
         $validated = $request->validate([
-            'content' => ['required', 'string'],
+            'content' => ['required', 'string', 'max:5000'],
         ]);
 
         $reply = $comment->replies()->create([
@@ -164,7 +177,7 @@ class CommentController extends Controller
         Gate::authorize('update', $comment);
 
         $validated = $request->validate([
-            'content' => ['required', 'string'],
+            'content' => ['required', 'string', 'max:5000'],
         ]);
 
         $comment->update([
@@ -215,6 +228,8 @@ class CommentController extends Controller
 
     private function renderComment(Comment $comment)
     {
+        $comment->loadMissing(['user.moderatedCommunities', 'post.community']);
+
         $depth = 0;
         $parent = $comment->parent;
 

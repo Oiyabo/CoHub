@@ -253,4 +253,35 @@ class ProfileModuleTest extends TestCase
         $noImgProfile->assertSee('BS');
         $noImgProfile->assertSee('from-pink-100');
     }
+
+    public function test_deleting_account_removes_avatar_and_banner_files_from_storage(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->patch(route('profile.update'), [
+            'name' => $user->name,
+            'username' => $user->username,
+            'email' => $user->email,
+            'avatar' => UploadedFile::fake()->image('del_avatar.png', 200, 200),
+            'banner' => UploadedFile::fake()->image('del_banner.png', 800, 300),
+        ])->assertRedirect(route('profile.edit'));
+
+        $user->refresh();
+        $avatarPath = $user->avatar_path;
+        $bannerPath = $user->banner_path;
+
+        Storage::disk('public')->assertExists($avatarPath);
+        Storage::disk('public')->assertExists($bannerPath);
+
+        $this->actingAs($user)->delete(route('profile.destroy'), [
+            'password' => 'password',
+        ])->assertRedirect('/');
+
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['id' => $user->id]);
+        Storage::disk('public')->assertMissing($avatarPath);
+        Storage::disk('public')->assertMissing($bannerPath);
+    }
 }

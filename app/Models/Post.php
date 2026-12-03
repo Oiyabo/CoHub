@@ -79,15 +79,7 @@ class Post extends Model
 
     public function getImageUrlAttribute(): ?string
     {
-        if (! $this->image_path) {
-            return null;
-        }
-
-        if (filled(config('filesystems.disks.s3.bucket'))) {
-            return Storage::disk('s3')->url($this->image_path);
-        }
-
-        return Storage::disk('public')->url($this->image_path);
+        return \App\Services\ImageService::url($this->image_path);
     }
 
     public function buildCommentTree(): Collection

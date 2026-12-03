@@ -14,7 +14,9 @@ class SavedPostController extends Controller
 {
     public function index(Request $request): View
     {
-        $relations = ['user', 'community', 'votes'];
+        $hasCommentHidden = SafeSchema::hasColumn('comments', 'is_hidden');
+
+        $relations = ['user.moderatedCommunities', 'community', 'votes'];
         if (SafeSchema::hasTable('post_images')) {
             $relations[] = 'images';
         }
@@ -23,10 +25,14 @@ class SavedPostController extends Controller
             ->savedPosts()
             ->where('status', 'published')
             ->with($relations)
-            ->withCount('comments')
+            ->withCount([
+                'comments' => fn ($q) => $q->whereNull('deleted_at')->when($hasCommentHidden, fn ($c) => $c->where('is_hidden', false)),
+                'votes as upvotes_count' => fn ($q) => $q->where('vote_type', 'upvote'),
+                'votes as downvotes_count' => fn ($q) => $q->where('vote_type', 'downvote'),
+            ])
             ->orderBy('saved_posts.created_at', 'desc');
 
-        PostFeed::applyCommunityVisibility($postsQuery, $request->user());
+        PostFeed::applyVisibility($postsQuery, $request->user());
 
         $posts = $postsQuery->paginate(10);
 
@@ -35,8 +41,18 @@ class SavedPostController extends Controller
 
     public function store(Request $request, Post $post): RedirectResponse
     {
+        $post->loadMissing(['community', 'user']);
+
         if ($post->community && $post->community->is_private) {
             Gate::authorize('view', $post->community);
+        }
+
+        if (($post->status ?? 'published') !== 'published') {
+            abort(404);
+        }
+
+        if (SafeSchema::hasColumn('users', 'posts_hidden') && ($post->user?->posts_hidden ?? false)) {
+            abort(404);
         }
 
         $request->user()

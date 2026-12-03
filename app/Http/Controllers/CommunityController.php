@@ -82,14 +82,20 @@ class CommunityController extends Controller
             $query->where('category', $category);
         })
         ->when($search, function ($query, $search) {
-            $search = trim(preg_replace('/\s+/', ' ', $search));
-            $search = str_replace('-', ' ', $search);
-            $query->where(function ($subQuery) use ($search) {
+            $search = mb_strtolower(trim(preg_replace('/\s+/', ' ', str_replace('-', ' ', $search))));
+            if ($search === '') {
+                return;
+            }
+            $like = "%{$search}%";
+            $query->where(function ($subQuery) use ($like) {
                 $subQuery->whereRaw(
-                        "REPLACE(name, '-', ' ') ILIKE ?",
-                        ["%{$search}%"]
+                        "REPLACE(LOWER(name), '-', ' ') LIKE ?",
+                        [$like]
                     )
-                    ->orWhere('description', 'ilike', "%{$search}%");
+                    ->orWhereRaw(
+                        "REPLACE(LOWER(COALESCE(description, '')), '-', ' ') LIKE ?",
+                        [$like]
+                    );
             });
         })
         ->latest()

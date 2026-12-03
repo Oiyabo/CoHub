@@ -21,13 +21,37 @@ class AppServiceProvider extends ServiceProvider
         View::composer('layouts.app', function ($view) {
             $user = Auth::user();
 
-            // Komunitas pilihan
-            $view->with(
-                'globalCommunities',
-                Community::visibleTo($user)
-                    ->withCount('posts')
-                    ->get()
-            );
+            $joinedCommunities = $user
+                ? $user->joinedCommunities()->orderBy('communities.name')->get()
+                : collect();
+
+            $joinedCommunityIds = $joinedCommunities->pluck('id');
+
+            // Komunitas pilihan (publik, aktif, 3-5 teratas)
+            $featuredCommunities = Community::query()
+                ->whereRaw('communities.is_private IS FALSE')
+                ->when(
+                    SafeSchema::hasColumn('communities', 'is_closed'),
+                    fn ($q) => $q->whereRaw('communities.is_closed IS FALSE')
+                )
+                ->withCount([
+                    'posts as posts_count' => fn ($q) => $q->where('posts.status', 'published'),
+                ])
+                ->orderByDesc('posts_count')
+                ->orderBy('communities.name')
+                ->limit(5)
+                ->get();
+
+            $globalCommunities = Community::visibleTo($user)
+                ->select(['communities.id', 'communities.name', 'communities.is_private'])
+                ->get();
+
+            $view->with(compact(
+                'joinedCommunities',
+                'joinedCommunityIds',
+                'featuredCommunities',
+                'globalCommunities'
+            ));
 
             // Komunitas yang sedang ramai
             $trendingCommunities = Community::query()

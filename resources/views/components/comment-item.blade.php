@@ -77,11 +77,24 @@
                     </span>
                 @endif
 
+                @php
+                    $communityId = $comment->post->community_id ?? null;
+                    $isCommMod = false;
+                    if ($comment->user && $communityId !== null) {
+                        if ($comment->post->relationLoaded('community') && $comment->post->community?->created_by === $comment->user->id) {
+                            $isCommMod = true;
+                        } elseif ($comment->user->relationLoaded('moderatedCommunities')) {
+                            $isCommMod = $comment->user->moderatedCommunities->contains('id', $communityId);
+                        } else {
+                            $isCommMod = $comment->user->isModeratorOf($communityId);
+                        }
+                    }
+                @endphp
                 @if($comment->user && $comment->user->isAdmin())
                     <span class="text-[9px] font-bold text-amber-700 bg-amber-50 px-1 py-0.5 rounded">
                         Admin
                     </span>
-                    @elseif($comment->user && $comment->post->community_id !== null && $comment->user->isModeratorOf($comment->post->community_id))
+                @elseif($isCommMod)
                     <span class="text-[9px] font-bold text-purple-700 bg-purple-50 px-1 py-0.5 rounded">
                         Moderator
                     </span>
