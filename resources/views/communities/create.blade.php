@@ -20,11 +20,7 @@
                         <input type="radio" name="is_private" value="0" x-model="isPrivate"
                             class="mt-0.5 text-blue-600 focus:ring-0">
                         <div>
-                            <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                                <svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
-                                </svg>
+                            <div class="text-xs font-bold text-slate-800">
                                 <span>Publik</span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5 leading-normal">Siapa saja bisa melihat, membaca
@@ -39,11 +35,7 @@
                         <input type="radio" name="is_private" value="1" x-model="isPrivate"
                             class="mt-0.5 text-blue-600 focus:ring-0">
                         <div>
-                            <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                                <svg class="w-3.5 h-3.5 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                                </svg>
+                            <div class="text-xs font-bold text-slate-800">
                                 <span>Privat</span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5 leading-normal">Hanya anggota yang terdaftar
