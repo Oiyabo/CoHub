@@ -224,9 +224,12 @@
                         <article class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
                             <div class="flex items-center gap-3">
 
-                                <div class="w-11 h-11 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm shrink-0">
-                                    {{ strtoupper(substr($resultUser->name, 0, 2)) }}
-                                </div>
+                                <x-user-avatar
+                                    :user="$resultUser"
+                                    size="w-11 h-11"
+                                    shape="rounded-full"
+                                    fallbackClass="bg-blue-100 text-blue-700 text-sm"
+                                />
 
                                 <div class="flex-1 min-w-0">
                                     <a href="{{ route('profile.show', ['user' => $resultUser->username]) }}"

@@ -146,9 +146,9 @@
 
                             $category = $data['category'] ?? 'other';
 
+                            $actorId = $data['actor_id'] ?? null;
+                            $actorModel = $actorId && isset($actorsById) ? ($actorsById[$actorId] ?? null) : null;
                             $actorName = $data['actor_name'] ?? 'Pengguna CoHub';
-
-                            $initials = strtoupper(substr($actorName, 0, 2));
 
                             $message = $data['message'] ?? 'Ada aktivitas baru untukmu.';
 
@@ -185,9 +185,13 @@
                                   class="w-full text-left flex items-start gap-3 px-5 py-4">
 
                                     <!-- AVATAR PENGIRIM -->
-                                    <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-xs shrink-0">
-                                        {{ $initials }}
-                                    </div>
+                                    <x-user-avatar
+                                        :user="$actorModel"
+                                        :name="$actorName"
+                                        size="w-9 h-9"
+                                        shape="rounded-xl"
+                                        fallbackClass="bg-slate-100 text-slate-700 text-xs"
+                                    />
 
                                     <!-- ISI NOTIFIKASI -->
                                     <div class="flex-1 min-w-0">

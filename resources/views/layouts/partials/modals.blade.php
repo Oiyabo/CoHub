@@ -20,17 +20,25 @@
         </div>
 
         <form action="{{ route('posts.store') }}" method="POST" enctype="multipart/form-data" class="mt-4 space-y-4 overflow-y-auto flex-1 pr-1 overscroll-contain"
-              x-data="{ content: @js(old('content', '')), ...postImageUpload() }"
+              x-data="{ content: @js(old('content', '')), submitting: false, submitAction: 'publish', ...postImageUpload() }"
+              @submit="if (submitting) { $event.preventDefault(); return; } submitAction = $event.submitter?.dataset?.submitAction || 'publish'; setTimeout(() => { submitting = true; }, 0)"
+              @pageshow.window="submitting = false"
               x-init="{{ $errors->hasAny(['community_id', 'title', 'content', 'images', 'images.0']) ? 'createPostOpen = true' : '' }}">
             @csrf
 
             @php
-                $myCommunities = auth()->check()
-                    ? auth()->user()->joinedCommunities()->orderBy('communities.name')->get()->reject(fn ($c) => $c->isClosed())->values()
-                    : collect();
+                $baseJoinedCommunities = isset($joinedCommunities)
+                    ? $joinedCommunities
+                    : (auth()->check()
+                        ? auth()->user()->joinedCommunities()->orderBy('communities.name')->get()
+                        : collect());
+
+                $myCommunities = $baseJoinedCommunities
+                    ->reject(fn ($c) => $c->isClosed())
+                    ->values();
 
                 $joinedIds = $myCommunities->pluck('id')->map(fn ($id) => (string) $id)->values();
-                $communityList = $globalCommunities
+                $communityList = ($globalCommunities ?? collect())
                     ->map(fn ($c) => ['id' => (string) $c->id, 'name' => $c->name])
                     ->values();
             @endphp
@@ -175,15 +183,27 @@
                     formaction="{{ route('posts.drafts.store') }}"
                     formmethod="POST"
                     formnovalidate
-                    class="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors">
-                    Simpan draft
+                    data-submit-action="draft"
+                    :disabled="submitting"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors">
+                    <svg x-show="submitting && submitAction === 'draft'" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" style="display: none;">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                    </svg>
+                    <span x-text="submitting && submitAction === 'draft' ? 'Menyimpan...' : 'Simpan draft'">Simpan draft</span>
                 </button>
 
                 <div class="flex items-center gap-3">
                     <span class="text-[11px] text-slate-400 font-mono" x-text="content.length + ' / 500'">0 / 500</span>
                     <button type="submit"
-                        class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-sm transition-all active:scale-95">
-                        Posting
+                        data-submit-action="publish"
+                        :disabled="submitting"
+                        class="inline-flex items-center gap-1.5 px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-xs rounded-xl shadow-sm transition-all active:scale-95">
+                        <svg x-show="submitting && submitAction === 'publish'" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" style="display: none;">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                        </svg>
+                        <span x-text="submitting && submitAction === 'publish' ? 'Memposting...' : 'Posting'">Posting</span>
                     </button>
                 </div>
             </div>
@@ -402,12 +422,6 @@
                 </select>
             </div>
 
-            <div>
-                <label class="block text-xs font-bold text-slate-800 mb-1">Deskripsi (opsional)</label>
-                <textarea name="description" rows="2"
-                    placeholder="Diskusi Laravel, Eloquent, dan arsitektur aplikasi web modern."
-                    class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors resize-none"></textarea>
-            </div>
             <div>
                 <label class="block text-xs font-bold text-slate-800 mb-1">Deskripsi (opsional)</label>
                 <textarea name="description" rows="2"

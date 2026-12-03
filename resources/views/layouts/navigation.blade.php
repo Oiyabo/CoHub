@@ -55,7 +55,7 @@
 
                     @auth
                         @php
-                            $unreadNotificationCount = Auth::user()->unreadNotifications()->count();
+                            $unreadNotificationCount = \App\Http\Controllers\NotificationController::visibleUnreadCountFor(Auth::user());
                         @endphp
 
                         <a href="{{ route('saved.index') }}"
@@ -190,24 +190,7 @@
                             aria-label="Menu Profil"
                             class="flex items-center gap-2 p-1 rounded-xl hover:bg-slate-100 transition-colors">
 
-                            @php
-                                $initials = strtoupper(substr(Auth::user()->name, 0, 2));
-                                $isAdmin = Auth::user()->isAdmin();
-                            @endphp
-
-                            <div class="w-8 h-8 rounded-xl
-                                {{ $isAdmin ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700' }}
-                                flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
-
-                                @if(Auth::user()->avatar_url)
-                                    <img src="{{ Auth::user()->avatar_url }}" alt="{{ Auth::user()->name }}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
-                                    <span style="display: none;">{{ $initials }}</span>
-                                @else
-                                    <span>{{ $initials }}</span>
-                                @endif
-                            </div>
-
-                            <div class="hidden lg:flex flex-col text-left leading-tight">
+                            <div class="hidden lg:flex flex-col text-left leading-tight px-1.5">
                                 <span class="text-xs font-bold text-slate-800">
                                     {{ Str::words(Auth::user()->name, 1, '') }}
                                 </span>
@@ -216,14 +199,6 @@
                                     {{ Auth::user()->role }}
                                 </span>
                             </div>
-
-                            <svg class="hidden lg:block w-3.5 h-3.5 text-slate-400"
-                                fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round"
-                                    stroke-width="2"
-                                    d="M19 9l-7 7-7-7">
-                                </path>
-                            </svg>
 
                         </button>
 

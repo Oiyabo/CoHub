@@ -11,14 +11,22 @@ use Illuminate\View\View;
 
 class NotificationController extends Controller
 {
-    private function isModeratorOrAdmin(User $user): bool
+    private static function isModeratorOrAdmin(User $user): bool
     {
         return $user->isAdmin()
             || $user->moderatedCommunities()->exists()
             || $user->createdCommunities()->exists();
     }
 
-    private function applyModerationVisibility($query, User $user, bool $isModOrAdmin): void
+    public static function visibleUnreadCountFor(User $user): int
+    {
+        $unreadQuery = $user->unreadNotifications();
+        self::applyModerationVisibility($unreadQuery, $user, self::isModeratorOrAdmin($user));
+
+        return $unreadQuery->count();
+    }
+
+    private static function applyModerationVisibility($query, User $user, bool $isModOrAdmin): void
     {
         if ($isModOrAdmin) {
             return;
@@ -88,7 +96,7 @@ class NotificationController extends Controller
         $user = $request->user();
         $filter = $request->query('filter', 'all');
 
-        $isModOrAdmin = $this->isModeratorOrAdmin($user);
+        $isModOrAdmin = self::isModeratorOrAdmin($user);
         $canSeeModeration = $isModOrAdmin || $this->userHasOwnModerationNotices($user);
 
         $allowedFilters = ['all', 'comment', 'reply', 'vote', 'moderation'];
@@ -104,7 +112,7 @@ class NotificationController extends Controller
         $query = $user->notifications()->latest();
         $isPgsql = DB::connection()->getDriverName() === 'pgsql';
 
-        $this->applyModerationVisibility($query, $user, $isModOrAdmin);
+        self::applyModerationVisibility($query, $user, $isModOrAdmin);
 
         if ($filter !== 'all') {
             if ($isPgsql) {
@@ -121,18 +129,29 @@ class NotificationController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        $actorIds = $notifications->getCollection()
+            ->map(fn ($notification) => $notification->data['actor_id'] ?? null)
+            ->filter()
+            ->unique()
+            ->values();
+
+        $actorsById = $actorIds->isNotEmpty()
+            ? User::whereIn('id', $actorIds)->get(['id', 'name', 'avatar_path'])->keyBy('id')
+            : collect();
+
         // Menghitung notifikasi yang belum dibaca
         $unreadQuery = $user->unreadNotifications();
-        $this->applyModerationVisibility($unreadQuery, $user, $isModOrAdmin);
+        self::applyModerationVisibility($unreadQuery, $user, $isModOrAdmin);
         $unreadCount = $unreadQuery->count();
 
         // Menghitung notifikasi yang sudah dibaca
         $readQuery = $user->notifications()->whereNotNull('read_at');
-        $this->applyModerationVisibility($readQuery, $user, $isModOrAdmin);
+        self::applyModerationVisibility($readQuery, $user, $isModOrAdmin);
         $readCount = $readQuery->count();
 
         return view('notifications.index', compact(
             'notifications',
+            'actorsById',
             'unreadCount',
             'readCount',
             'filter',

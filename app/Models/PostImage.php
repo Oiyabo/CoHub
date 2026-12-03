@@ -20,8 +20,6 @@ class PostImage extends Model
 
     public function getImageUrlAttribute(): string
     {
-        $disk = filled(config('filesystems.disks.s3.bucket')) ? 's3' : 'public';
-
-        return Storage::disk($disk)->url($this->image_path);
+        return \App\Services\ImageService::url($this->image_path) ?? '';
     }
 }

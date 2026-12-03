@@ -143,14 +143,13 @@
 
                 <div class="space-y-3">
                     @forelse($moderators as $mod)
-                        @php
-                            $initial = strtoupper(substr($mod->name, 0, 2));
-                        @endphp
                         <div class="flex items-center gap-2.5">
-                            <div
-                                class="w-7 h-7 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-[11px] shrink-0">
-                                {{ $initial }}
-                            </div>
+                            <x-user-avatar
+                                :user="$mod"
+                                size="w-7 h-7"
+                                shape="rounded-full"
+                                fallbackClass="bg-purple-100 text-purple-700 text-[11px]"
+                            />
                             <div class="text-xs min-w-0">
                                 <p class="font-bold text-slate-800 truncate">{{ $mod->name }}</p>
                                 <p class="text-[10px] text-slate-400 truncate">
@@ -364,10 +363,12 @@
                 @auth
                     @if(!$community->isClosed())
                         <div class="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex items-center gap-3">
-                            <div
-                                class="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs shrink-0">
-                                {{ strtoupper(substr(Auth::user()->name ?? 'U', 0, 2)) }}
-                            </div>
+                            <x-user-avatar
+                                :user="Auth::user()"
+                                size="w-8 h-8"
+                                shape="rounded-xl"
+                                fallbackClass="bg-blue-100 text-blue-700 text-xs"
+                            />
                             <button type="button" @click="$dispatch('open-create-post', { communityId: '{{ $community->id }}' })"
                                 class="flex-1 bg-slate-50 hover:bg-slate-100 text-left text-xs text-slate-400 px-4 py-2.5 rounded-xl border border-slate-200 transition-colors cursor-pointer">
                                 Mulai obrolan di c/{{ $community->name }}...
@@ -388,6 +389,12 @@
                         class="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs hover:border-slate-200 transition-all">
                         <div class="flex items-center justify-between mb-2">
                             <div class="flex items-center gap-2">
+                                <x-user-avatar
+                                    :user="$post->user"
+                                    size="w-6 h-6"
+                                    shape="rounded-full"
+                                    fallbackClass="bg-slate-100 text-slate-600 text-[10px]"
+                                />
                                 <span class="text-xs font-bold text-slate-800">{{ $post->user->name }}</span>
                                 @if($post->user->isAdmin())
                                     <span
@@ -407,12 +414,7 @@
                         </h2>
                         <p class="text-xs text-slate-600 leading-relaxed mb-3 line-clamp-3">{{ $post->content }}</p>
 
-                        @if($post->image_path)
-                            <div class="mb-3 rounded-2xl overflow-hidden max-h-96 bg-slate-100 border border-slate-100">
-                                <img src="{{ $post->image_url }}" alt="{{ $post->title }}"
-                                    class="w-full object-cover">
-                            </div>
-                        @endif
+                        <x-post-image :post="$post" />
 
                         @php
                             $userVoteOnPost = auth()->check()

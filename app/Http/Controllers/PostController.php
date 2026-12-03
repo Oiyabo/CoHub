@@ -35,6 +35,7 @@ class PostController extends Controller
             Gate::authorize('view', $post->community);
         }
 
+        $post->loadMissing('user');
         $viewer = auth()->user();
         $postStatus = $post->status ?? 'published';
 
@@ -46,6 +47,10 @@ class PostController extends Controller
             abort(404);
         }
 
+        if (SafeSchema::hasColumn('users', 'posts_hidden') && ($post->user?->posts_hidden ?? false) && ! ($viewer && $viewer->isAdmin())) {
+            abort(404);
+        }
+
         $hasHiddenCol = SafeSchema::hasColumn('comments', 'is_hidden');
         $hasPostImages = SafeSchema::hasTable('post_images');
 
@@ -53,7 +58,7 @@ class PostController extends Controller
             'user.moderatedCommunities',
             'community',
             'votes',
-            'comments.user',
+            'comments.user.moderatedCommunities',
             'comments.votes',
         ];
         if ($hasPostImages) {

@@ -216,4 +216,35 @@ class FeedTabsTest extends TestCase
             ->assertOk()
             ->assertSeeInOrder(['Judul dari komunitas diikuti', 'Judul dari komunitas lain']);
     }
+
+    public function test_hidden_comments_do_not_boost_untuk_anda_engagement_ranking(): void
+    {
+        $author = User::factory()->create();
+        $commenter = User::factory()->create();
+        $community = $this->makeCommunity('komunitas-ranking', $author);
+
+        $olderHighEngagement = $this->makePost($author, $community, 'Post Engagement Nyata', daysAgo: 2);
+        $newerHiddenSpam = $this->makePost($author, $community, 'Post Komentar Tersembunyi', daysAgo: 1);
+
+        \App\Models\Comment::create([
+            'user_id' => $commenter->id,
+            'post_id' => $olderHighEngagement->id,
+            'content' => 'Komentar terlihat',
+        ]);
+
+        for ($i = 1; $i <= 3; $i++) {
+            $hidden = \App\Models\Comment::create([
+                'user_id' => $commenter->id,
+                'post_id' => $newerHiddenSpam->id,
+                'content' => "Komentar hidden {$i}",
+            ]);
+            $hidden->is_hidden = true;
+            $hidden->save();
+        }
+
+        $this->assertSame(
+            [$olderHighEngagement->id, $newerHiddenSpam->id],
+            $this->feedIds('untuk-anda')
+        );
+    }
 }

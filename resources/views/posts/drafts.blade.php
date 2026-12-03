@@ -57,12 +57,24 @@
                         </p>
                     </div>
 
-                    @if($post->image_path)
-                        <img
-                            src="{{ $post->image_url }}"
-                            alt="Gambar draft"
-                            class="w-24 h-24 object-cover rounded-xl border border-slate-100 shrink-0"
-                        >
+                    @php
+                        $draftImages = \App\Support\SafeSchema::hasTable('post_images') ? ($post->images ?? collect()) : collect();
+                        $previewImageUrl = $post->image_url ?? $draftImages->first()?->image_url;
+                        $totalImages = ($post->image_url ? 1 : 0) + $draftImages->count();
+                    @endphp
+                    @if($previewImageUrl)
+                        <div class="relative shrink-0">
+                            <img
+                                src="{{ $previewImageUrl }}"
+                                alt="Gambar draft"
+                                class="w-24 h-24 object-cover rounded-xl border border-slate-100"
+                            >
+                            @if($totalImages > 1)
+                                <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold">
+                                    +{{ $totalImages - 1 }}
+                                </span>
+                            @endif
+                        </div>
                     @endif
                 </div>
 
