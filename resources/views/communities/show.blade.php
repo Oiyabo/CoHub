@@ -285,8 +285,11 @@
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit"
-                                        class="px-5 py-2 rounded-full border border-slate-200 hover:border-rose-200 hover:bg-rose-50 text-slate-700 hover:text-rose-600 font-semibold text-xs shadow-xs transition cursor-pointer">
-                                        Tergabung ✓
+                                        class="px-5 py-2 rounded-full border border-slate-200 hover:border-rose-200 hover:bg-rose-50 text-slate-700 hover:text-rose-600 font-semibold text-xs shadow-xs transition cursor-pointer inline-flex items-center gap-1.5">
+                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path d="m5 12 4 4L19 6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+                                        </svg>
+                                        Tergabung
                                     </button>
                                 </form>
                             @else

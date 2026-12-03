@@ -150,8 +150,10 @@
                                  class="w-full h-24 object-cover rounded-xl border border-slate-200">
                             <button type="button" @click="removeImage(index)"
                                     aria-label="Hapus gambar"
-                                    class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-slate-800 text-white text-xs flex items-center justify-center hover:bg-red-600 transition-colors">
-                                &times;
+                                    class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-slate-800 text-white flex items-center justify-center hover:bg-red-600 transition-colors">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M6 6l12 12M18 6L6 18" stroke-width="2" stroke-linecap="round"></path>
+                                </svg>
                             </button>
                         </div>
                     </template>
@@ -203,9 +205,12 @@
 
         <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
             <h3 class="text-base font-bold text-slate-900">Buat komunitas baru</h3>
-            <button @click="createCommunityOpen = false"
+            <button type="button" @click="createCommunityOpen = false"
+                aria-label="Tutup modal"
                 class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition cursor-pointer">
-                &times;
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" stroke-width="2" stroke-linecap="round"></path>
+                </svg>
             </button>
         </div>
 
@@ -525,7 +530,7 @@
                     .then(r => r.json())
                     .then(d => {
                         this.isAvailable = d.available;
-                        this.statusText = d.available ? '✓ Nama tersedia' : '✕ Terpakai';
+                        this.statusText = d.available ? 'Nama tersedia' : 'Terpakai';
                     })
                     .finally(() => { this.checking = false; });
             },

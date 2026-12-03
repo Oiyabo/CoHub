@@ -381,7 +381,7 @@ class CommunityController extends Controller
 
         return response()->json([
             'available' => !$exists,
-            'message' => $exists ? 'Nama sudah terpakai!' : 'Nama tersedia ✓',
+            'message' => $exists ? 'Nama sudah terpakai!' : 'Nama tersedia',
         ]);
     }
 
