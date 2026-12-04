@@ -76,6 +76,7 @@ class ModerationController extends Controller
 
         if ($hasLogsTable) {
             $logRaw = ModerationLog::where('community_id', $community->id)
+                ->whereIn('target_type', ['post', 'comment'])
                 ->selectRaw('action, count(*) as total')
                 ->groupBy('action')
                 ->pluck('total', 'action');
@@ -116,6 +117,7 @@ class ModerationController extends Controller
         if ($tab === 'logs') {
             if ($hasLogsTable) {
                 $logTypeRaw = ModerationLog::where('community_id', $community->id)
+                    ->whereIn('target_type', ['post', 'comment'])
                     ->when($actionFilter !== 'all', fn ($q) => $q->where('action', $actionFilter))
                     ->selectRaw('target_type, count(*) as total')
                     ->groupBy('target_type')
@@ -128,6 +130,7 @@ class ModerationController extends Controller
                 ];
 
                 $logsQuery = ModerationLog::where('community_id', $community->id)
+                    ->whereIn('target_type', ['post', 'comment'])
                     ->with(['moderator', 'targetAuthor'])
                     ->when($actionFilter !== 'all', fn ($q) => $q->where('action', $actionFilter))
                     ->when($typeFilter !== 'all', fn ($q) => $q->where('target_type', $typeFilter))
@@ -419,9 +422,14 @@ class ModerationController extends Controller
         Gate::authorize('moderate', $community);
 
         $validated = $request->validate([
-            'action' => ['required', 'in:approve,hide,delete,dismiss'],
-            'note'   => ['nullable', 'string', 'max:255'],
+            'action'        => ['required', 'in:approve,hide,delete,dismiss'],
+            'note'          => ['nullable', 'string', 'max:255'],
+            'status_filter' => ['nullable', 'string'],
         ]);
+
+        $statusFilter = in_array($request->input('status_filter', 'queue'), ['queue', 'all', 'new', 'reviewed', 'resolved', 'dismissed'], true)
+            ? $request->input('status_filter', 'queue')
+            : 'queue';
 
         $action = $validated['action'];
         $target = $report->resolveTarget();
@@ -473,6 +481,8 @@ class ModerationController extends Controller
             'dismiss' => 'Laporan diabaikan tanpa mengubah konten.',
         };
 
+        $counters = $this->communityCounters($community, $statusFilter);
+
         return response()->json([
             'success'             => true,
             'action'              => $result['action'],
@@ -481,8 +491,96 @@ class ModerationController extends Controller
             'target_state'        => $result['target_state'],
             'target_state_label'  => $result['target_state_label'],
             'updated_count'       => $result['updated_count'],
+            'status_counts'       => $counters['status_counts'],
+            'type_counts'         => $counters['type_counts'],
+            'action_counts'       => $counters['action_counts'],
             'message'             => $actionMsg,
         ]);
+    }
+
+    private function communityCounters(Community $community, string $statusFilter = 'queue'): array
+    {
+        $statusCounts = [
+            'queue' => 0,
+            'all' => 0,
+            'new' => 0,
+            'reviewed' => 0,
+            'resolved' => 0,
+            'dismissed' => 0,
+        ];
+        $typeCounts = [
+            'all' => 0,
+            'post' => 0,
+            'comment' => 0,
+        ];
+        $actionCounts = [
+            'all' => 0,
+            'approve' => 0,
+            'hide' => 0,
+            'delete' => 0,
+            'dismiss' => 0,
+        ];
+
+        if (SafeSchema::hasTable('moderation_logs')) {
+            $logRaw = ModerationLog::where('community_id', $community->id)
+                ->whereIn('target_type', ['post', 'comment'])
+                ->selectRaw('action, count(*) as total')
+                ->groupBy('action')
+                ->pluck('total', 'action');
+
+            $actionCounts = [
+                'all' => (int) $logRaw->sum(),
+                'approve' => (int) ($logRaw['approve'] ?? 0),
+                'hide' => (int) ($logRaw['hide'] ?? 0),
+                'delete' => (int) ($logRaw['delete'] ?? 0),
+                'dismiss' => (int) ($logRaw['dismiss'] ?? 0),
+            ];
+        }
+
+        if (SafeSchema::hasTable('reports')) {
+            $baseQuery = Report::forCommunity($community);
+
+            $statusRaw = (clone $baseQuery)
+                ->selectRaw('status, count(*) as total')
+                ->groupBy('status')
+                ->pluck('total', 'status');
+
+            $newCount = (int) ($statusRaw['new'] ?? 0);
+            $reviewedCount = (int) ($statusRaw['reviewed'] ?? 0);
+
+            $statusCounts = [
+                'queue' => $newCount + $reviewedCount,
+                'all' => (int) $statusRaw->sum(),
+                'new' => $newCount,
+                'reviewed' => $reviewedCount,
+                'resolved' => (int) ($statusRaw['resolved'] ?? 0),
+                'dismissed' => (int) ($statusRaw['dismissed'] ?? 0),
+            ];
+
+            $typeQuery = clone $baseQuery;
+            if ($statusFilter === 'queue') {
+                $typeQuery->whereIn('status', ['new', 'reviewed']);
+            } elseif ($statusFilter !== 'all') {
+                $typeQuery->where('status', $statusFilter);
+            }
+
+            $typeRaw = $typeQuery
+                ->selectRaw('reportable_type, count(*) as total')
+                ->groupBy('reportable_type')
+                ->pluck('total', 'reportable_type');
+
+            $typeCounts = [
+                'all' => (int) $typeRaw->sum(),
+                'post' => (int) ($typeRaw['post'] ?? 0),
+                'comment' => (int) ($typeRaw['comment'] ?? 0),
+            ];
+        }
+
+        return [
+            'status_counts' => $statusCounts,
+            'type_counts'   => $typeCounts,
+            'action_counts' => $actionCounts,
+        ];
     }
 
     public function togglePostVisibility(Request $request, Post $post): JsonResponse|RedirectResponse

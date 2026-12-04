@@ -32,21 +32,18 @@
             'hide' => 'Disembunyikan',
             'delete' => 'Dihapus',
             'dismiss' => 'Diabaikan',
+            'resolve' => 'Diselesaikan',
+            'block' => 'Diblokir',
+            'close' => 'Ditutup',
         ];
 
-        $typeOptions = $tab === 'logs'
-            ? [
-                'all' => 'Semua Jenis',
-                'post' => 'Postingan',
-                'comment' => 'Komentar',
-            ]
-            : [
-                'all' => 'Semua Jenis',
-                'post' => 'Postingan',
-                'comment' => 'Komentar',
-                'user' => 'Pengguna',
-                'community' => 'Komunitas',
-            ];
+        $typeOptions = [
+            'all' => 'Semua Jenis',
+            'post' => 'Postingan',
+            'comment' => 'Komentar',
+            'user' => 'Pengguna',
+            'community' => 'Komunitas',
+        ];
 
         $sortOptions = [
             'latest' => 'Terbaru',
@@ -113,14 +110,17 @@
             <a href="{{ route('admin.reports.index') }}"
                class="px-4 py-1.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 {{ $tab === 'reports' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
                 <span>Daftar Laporan</span>
-                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ ($statusCounts['new'] ?? 0) > 0 ? 'bg-rose-100 text-rose-700' : 'bg-white/60 text-slate-500' }}">
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
+                      :class="(statusCounts.new || 0) > 0 ? 'bg-rose-100 text-rose-700' : 'bg-white/60 text-slate-500'"
+                      x-text="statusCounts.all ?? 0">
                     {{ $statusCounts['all'] ?? 0 }}
                 </span>
             </a>
             <a href="{{ route('admin.reports.index', ['tab' => 'logs']) }}"
                class="px-4 py-1.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 {{ $tab === 'logs' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
                 <span>Riwayat Moderasi</span>
-                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ $tab === 'logs' ? 'bg-slate-100 text-slate-700' : 'bg-white/70 text-slate-600' }}">
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ $tab === 'logs' ? 'bg-slate-100 text-slate-700' : 'bg-white/70 text-slate-600' }}"
+                      x-text="actionCounts.all ?? 0">
                     {{ $actionCounts['all'] ?? 0 }}
                 </span>
             </a>
@@ -161,7 +161,8 @@
                             @click="open = !open"
                             class="px-3.5 py-2.5 rounded-2xl border border-slate-200/80 bg-white hover:border-slate-300 text-xs font-semibold text-slate-700 shadow-2xs inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors">
                         <span>{{ $typeOptions[$typeFilter] ?? 'Semua Jenis' }}</span>
-                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none bg-slate-100 text-slate-600">
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none bg-slate-100 text-slate-600"
+                              x-text="typeCounts[typeFilter] ?? 0">
                             {{ $typeCounts[$typeFilter] ?? 0 }}
                         </span>
                         <svg class="w-3.5 h-3.5 text-slate-400 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -177,7 +178,8 @@
                             <a href="{{ $buildFilterUrl(['type' => $typeKey]) }}"
                                class="px-3.5 py-2 text-xs flex items-center justify-between gap-2 transition-colors {{ $typeFilter === $typeKey ? 'bg-blue-50/70 text-blue-700 font-bold' : 'text-slate-700 hover:bg-slate-50 font-medium' }}">
                                 <span>{{ $typeLabel }}</span>
-                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
+                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600"
+                                      x-text="typeCounts['{{ $typeKey }}'] ?? 0">
                                     {{ $typeCounts[$typeKey] ?? 0 }}
                                 </span>
                             </a>
@@ -241,13 +243,13 @@
                 @endif
             </div>
 
-            <div class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
+            <div id="logs-list-container" class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
                 @forelse($logs as $log)
                     @php
                         $logActionClasses = match ($log->action) {
-                            'approve' => 'bg-emerald-50 text-emerald-700',
-                            'hide' => 'bg-amber-50 text-amber-800',
-                            'delete' => 'bg-rose-50 text-rose-700',
+                            'approve', 'resolve', 'unblock', 'reopen' => 'bg-emerald-50 text-emerald-700',
+                            'hide', 'close' => 'bg-amber-50 text-amber-800',
+                            'delete', 'block' => 'bg-rose-50 text-rose-700',
                             default => 'bg-slate-100 text-slate-600',
                         };
                     @endphp
@@ -264,6 +266,10 @@
                                    class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 hover:bg-purple-100 transition-colors">
                                     c/{{ $log->community->name }}
                                 </a>
+                            @else
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
+                                    Platform / Umum
+                                </span>
                             @endif
                             <span class="text-[11px] text-slate-400">
                                 {{ $log->created_at?->locale('id')->diffForHumans() }} · {{ $log->created_at?->format('d M Y, H:i') }}
@@ -298,14 +304,15 @@
             <div class="inline-flex items-center gap-1 bg-slate-200/70 p-1 rounded-2xl flex-wrap">
                 @foreach($statusTabs as $statusKey => $statusLabel)
                     @php
-                        $countVal = $statusCounts[$statusKey] ?? 0;
                         $isActive = $statusFilter === $statusKey;
                     @endphp
                     <a href="{{ $buildFilterUrl(['status' => $statusKey]) }}"
                        class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 whitespace-nowrap {{ $isActive ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
                         <span>{{ $statusLabel }}</span>
-                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ $statusKey === 'new' && $countVal > 0 ? 'bg-rose-100 text-rose-700' : ($countVal === 0 ? 'bg-white/50 text-slate-400' : ($isActive ? 'bg-slate-100 text-slate-700' : 'bg-white/70 text-slate-600')) }}">
-                            {{ $countVal }}
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
+                              :class="'{{ $statusKey }}' === 'new' && (statusCounts['{{ $statusKey }}'] ?? 0) > 0 ? 'bg-rose-100 text-rose-700' : ((statusCounts['{{ $statusKey }}'] ?? 0) === 0 ? 'bg-white/50 text-slate-400' : ({{ $isActive ? 'true' : 'false' }} ? 'bg-slate-100 text-slate-700' : 'bg-white/70 text-slate-600'))"
+                              x-text="statusCounts['{{ $statusKey }}'] ?? 0">
+                            {{ $statusCounts[$statusKey] ?? 0 }}
                         </span>
                     </a>
                 @endforeach
@@ -319,7 +326,7 @@
             @endif
         </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
+        <div id="reports-list-container" class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
             @forelse($reports as $report)
                 @php
                     $effectiveStatus = $report->group_status ?? $report->status;
@@ -430,6 +437,11 @@
                     Tidak ada laporan yang sesuai dengan filter atau pencarian saat ini.
                 </div>
             @endforelse
+            @if($reports->count() > 0)
+                <div x-show="emptyAfterMutation" style="display: none;" class="px-5 py-10 text-center text-xs text-slate-400">
+                    Tidak ada laporan yang sesuai dengan filter atau pencarian saat ini.
+                </div>
+            @endif
         </div>
 
         @if($reports->hasPages())
@@ -513,6 +525,22 @@
                                     @click="submitContentAction('approve')"
                                     class="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
                                 <span x-show="!submitting">Tampilkan Konten Kembali</span>
+                                <span x-show="submitting" style="display: none;">Memproses...</span>
+                            </button>
+                            <button type="button"
+                                    x-show="!modalDeleteConfirm"
+                                    :disabled="submitting"
+                                    @click="modalDeleteConfirm = true"
+                                    class="px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
+                                Hapus Konten
+                            </button>
+                            <button type="button"
+                                    x-show="modalDeleteConfirm"
+                                    style="display: none;"
+                                    :disabled="submitting"
+                                    @click="submitContentAction('delete')"
+                                    class="px-3 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 rounded-xl transition-colors cursor-pointer">
+                                <span x-show="!submitting">Konfirmasi Hapus</span>
                                 <span x-show="submitting" style="display: none;">Memproses...</span>
                             </button>
                         </div>
@@ -605,6 +633,7 @@
             return {
                 reviewModalOpen: false,
                 deleteModalOpen: false,
+                modalDeleteConfirm: false,
                 selectedReport: {},
                 moderationNote: '',
                 deleteTarget: {},
@@ -614,6 +643,14 @@
                 flashMsg: '',
                 flashType: 'success',
                 flashTimeout: null,
+                statusFilter: @js($statusFilter),
+                typeFilter: @js($typeFilter),
+                actionFilter: @js($actionFilter),
+                statusCounts: @js($statusCounts),
+                typeCounts: @js($typeCounts),
+                actionCounts: @js($actionCounts),
+                rowOverrides: {},
+                emptyAfterMutation: false,
 
                 badgeClassFor(status) {
                     const map = {
@@ -636,8 +673,10 @@
                 },
 
                 openReview(report) {
-                    this.selectedReport = report;
+                    const override = this.rowOverrides[report.id] || {};
+                    this.selectedReport = { ...report, ...override };
                     this.moderationNote = '';
+                    this.modalDeleteConfirm = false;
                     this.reviewModalOpen = true;
                 },
 
@@ -646,6 +685,45 @@
                     this.deleteAlsoTarget = false;
                     this.deleteAlsoGroup = (target.reportCount || 1) > 1;
                     this.deleteModalOpen = true;
+                },
+
+                syncCounters(data) {
+                    if (data.status_counts) {
+                        this.statusCounts = data.status_counts;
+                    }
+                    if (data.type_counts) {
+                        this.typeCounts = data.type_counts;
+                    }
+                    if (data.action_counts) {
+                        this.actionCounts = data.action_counts;
+                    }
+                    if (typeof data.pending_reports === 'number') {
+                        const sidebarPending = document.getElementById('admin-sidebar-pending-reports');
+                        if (sidebarPending) {
+                            sidebarPending.innerText = `${data.pending_reports.toLocaleString()} laporan menunggu`;
+                        }
+                    }
+                },
+
+                removeRowIfOutsideFilter(id, newGroupStatus) {
+                    if (this.statusFilter !== 'all' && newGroupStatus && newGroupStatus !== this.statusFilter) {
+                        this.removeRowElement(id);
+                    }
+                },
+
+                removeRowElement(id) {
+                    const row = document.getElementById(`report-row-${id}`);
+                    if (row) {
+                        row.style.transition = 'opacity 0.25s';
+                        row.style.opacity = '0';
+                        setTimeout(() => {
+                            row.remove();
+                            const container = document.getElementById('reports-list-container');
+                            if (container && container.querySelectorAll('[id^="report-row-"]').length === 0) {
+                                this.emptyAfterMutation = true;
+                            }
+                        }, 250);
+                    }
                 },
 
                 async submitContentAction(contentAction) {
@@ -662,22 +740,40 @@
                                 'Accept': 'application/json',
                                 'Content-Type': 'application/json',
                             },
-                            body: JSON.stringify({ content_action: contentAction, note }),
+                            body: JSON.stringify({
+                                content_action: contentAction,
+                                note,
+                                status_filter: this.statusFilter,
+                            }),
                         });
                         const data = await res.json();
 
                         if (res.ok && data.success) {
                             this.reviewModalOpen = false;
+                            const nextStatus = data.group_status || data.status;
+                            const nextStatusLabel = data.group_status_label || data.status_label;
                             const badge = document.getElementById(`report-status-${id}`);
                             if (badge) {
-                                badge.innerText = data.status_label;
-                                badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' + this.badgeClassFor(data.status);
+                                badge.innerText = nextStatusLabel;
+                                badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' + this.badgeClassFor(nextStatus);
                             }
                             const stateBadge = document.getElementById(`report-target-state-${id}`);
                             if (stateBadge && data.target_state_label) {
                                 stateBadge.innerText = data.target_state_label;
                                 stateBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' + this.targetStateBadgeClass(data.target_state);
                             }
+                            this.rowOverrides[id] = {
+                                ...(this.rowOverrides[id] || {}),
+                                status: nextStatus,
+                                statusLabel: nextStatusLabel,
+                                targetState: data.target_state,
+                                targetStateLabel: data.target_state_label,
+                                canModerateContent: data.can_moderate_content ?? this.selectedReport.canModerateContent,
+                                targetUrl: data.target_url !== undefined ? data.target_url : this.selectedReport.targetUrl,
+                                items: data.group_items || this.selectedReport.items,
+                            };
+                            this.syncCounters(data);
+                            this.removeRowIfOutsideFilter(id, nextStatus);
                             this.showFlash(data.message, 'success');
                         } else {
                             this.reviewModalOpen = false;
@@ -688,6 +784,7 @@
                         this.showFlash('Terjadi kesalahan jaringan.', 'error');
                     } finally {
                         this.submitting = false;
+                        this.modalDeleteConfirm = false;
                     }
                 },
 
@@ -696,6 +793,7 @@
                     this.submitting = true;
                     const id = this.selectedReport.id;
                     const applyToGroup = (this.selectedReport.reportCount || 1) > 1;
+                    const note = this.moderationNote ? this.moderationNote.trim() : null;
 
                     try {
                         const res = await fetch(`/admin/reports/${id}/review`, {
@@ -705,17 +803,32 @@
                                 'Accept': 'application/json',
                                 'Content-Type': 'application/json',
                             },
-                            body: JSON.stringify({ status, apply_to_group: applyToGroup }),
+                            body: JSON.stringify({
+                                status,
+                                apply_to_group: applyToGroup,
+                                note,
+                                status_filter: this.statusFilter,
+                            }),
                         });
                         const data = await res.json();
 
                         if (res.ok && data.success) {
                             this.reviewModalOpen = false;
+                            const nextStatus = data.group_status || data.status || status;
+                            const nextStatusLabel = data.group_status_label || data.status_label;
                             const badge = document.getElementById(`report-status-${id}`);
                             if (badge) {
-                                badge.innerText = data.status_label;
-                                badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' + this.badgeClassFor(status);
+                                badge.innerText = nextStatusLabel;
+                                badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' + this.badgeClassFor(nextStatus);
                             }
+                            this.rowOverrides[id] = {
+                                ...(this.rowOverrides[id] || {}),
+                                status: nextStatus,
+                                statusLabel: nextStatusLabel,
+                                items: data.group_items || this.selectedReport.items,
+                            };
+                            this.syncCounters(data);
+                            this.removeRowIfOutsideFilter(id, nextStatus);
                             this.showFlash(data.message, 'success');
                         } else {
                             this.reviewModalOpen = false;
@@ -746,22 +859,19 @@
                             body: JSON.stringify({
                                 delete_target: this.deleteAlsoTarget,
                                 apply_to_group: applyToGroup,
+                                status_filter: this.statusFilter,
                             }),
                         });
                         const data = await res.json();
 
                         if (res.ok && data.success) {
                             this.deleteModalOpen = false;
+                            this.syncCounters(data);
                             this.showFlash(data.message, 'success');
                             if (!applyToGroup && (this.deleteTarget.reportCount || 1) > 1 && !this.deleteAlsoTarget) {
                                 setTimeout(() => window.location.reload(), 650);
                             } else {
-                                const row = document.getElementById(`report-row-${id}`);
-                                if (row) {
-                                    row.style.transition = 'opacity 0.25s';
-                                    row.style.opacity = '0';
-                                    setTimeout(() => row.remove(), 250);
-                                }
+                                this.removeRowElement(id);
                             }
                         } else {
                             this.deleteModalOpen = false;
