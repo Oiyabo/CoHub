@@ -259,5 +259,8 @@ class AuthenticationTest extends TestCase
 
         $html = $response->getContent();
         $this->assertSame(3, substr_count($html, 'showPassword = !showPassword'));
+        $this->assertSame(3, substr_count($html, '<svg x-show="showPassword"'));
+        $this->assertSame(3, substr_count($html, '<svg x-show="!showPassword"'));
+        $response->assertSee('d="m2 2 20 20"', false);
     }
 }
