@@ -246,4 +246,18 @@ class AuthenticationTest extends TestCase
         $this->actingAs($user)->get(route('login'))->assertRedirect(route('dashboard', absolute: false));
         $this->actingAs($user)->get(route('register'))->assertRedirect(route('dashboard', absolute: false));
     }
+
+    public function test_login_and_register_modals_render_password_visibility_toggle_buttons(): void
+    {
+        $response = $this->get('/');
+        $response->assertOk()
+            ->assertSee('id="modal_login_password"', false)
+            ->assertSee('id="modal_register_password"', false)
+            ->assertSee('id="modal_register_password_confirmation"', false)
+            ->assertSee(":type=\"showPassword ? 'text' : 'password'\"", false)
+            ->assertSee('showPassword = !showPassword', false);
+
+        $html = $response->getContent();
+        $this->assertSame(3, substr_count($html, 'showPassword = !showPassword'));
+    }
 }

@@ -56,8 +56,11 @@
                         Lupa kata sandi?
                     </button>
                 </div>
-                <input type="password" id="modal_login_password" name="password" required placeholder="••••••••"
-                    class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors {{ ($isLoginAuth && $errors->has('password')) ? 'border-rose-500' : '' }}">
+                <x-password-input
+                    id="modal_login_password"
+                    name="password"
+                    autocomplete="current-password"
+                    :has-error="$isLoginAuth && $errors->has('password')" />
                 @if($isLoginAuth && $errors->has('password'))
                     <p class="mt-1 text-xs text-rose-600 font-medium">{{ $errors->first('password') }}</p>
                 @endif
