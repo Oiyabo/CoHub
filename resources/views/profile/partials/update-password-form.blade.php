@@ -17,24 +17,31 @@
             <label for="update_password_current_password" class="block text-xs font-bold text-slate-700 mb-1">
                 Password Saat Ini
             </label>
-            <input id="update_password_current_password"
-                   name="current_password"
-                   type="password"
-                   class="w-full text-xs rounded-xl border-slate-200 focus:border-blue-400 focus:ring-blue-400"
-                   autocomplete="current-password">
+            <x-password-input
+                id="update_password_current_password"
+                name="current_password"
+                autocomplete="current-password"
+                variant="profile"
+                :required="false"
+                placeholder=""
+                :has-error="$errors->updatePassword->has('current_password')" />
             <x-input-error :messages="$errors->updatePassword->get('current_password')" class="mt-1" />
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div x-data="{ showPassword: false }" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label for="update_password_password" class="block text-xs font-bold text-slate-700 mb-1">
                     Password Baru
                 </label>
-                <input id="update_password_password"
-                       name="password"
-                       type="password"
-                       class="w-full text-xs rounded-xl border-slate-200 focus:border-blue-400 focus:ring-blue-400"
-                       autocomplete="new-password">
+                <x-password-input
+                    id="update_password_password"
+                    name="password"
+                    autocomplete="new-password"
+                    variant="profile"
+                    :shared="true"
+                    :required="false"
+                    placeholder=""
+                    :has-error="$errors->updatePassword->has('password')" />
                 <x-input-error :messages="$errors->updatePassword->get('password')" class="mt-1" />
             </div>
 
@@ -42,11 +49,15 @@
                 <label for="update_password_password_confirmation" class="block text-xs font-bold text-slate-700 mb-1">
                     Konfirmasi Password Baru
                 </label>
-                <input id="update_password_password_confirmation"
-                       name="password_confirmation"
-                       type="password"
-                       class="w-full text-xs rounded-xl border-slate-200 focus:border-blue-400 focus:ring-blue-400"
-                       autocomplete="new-password">
+                <x-password-input
+                    id="update_password_password_confirmation"
+                    name="password_confirmation"
+                    autocomplete="new-password"
+                    variant="profile"
+                    :shared="true"
+                    :required="false"
+                    placeholder=""
+                    :has-error="$errors->updatePassword->has('password_confirmation')" />
                 <x-input-error :messages="$errors->updatePassword->get('password_confirmation')" class="mt-1" />
             </div>
         </div>

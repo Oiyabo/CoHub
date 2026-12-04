@@ -5,13 +5,24 @@
     'required' => true,
     'hasError' => false,
     'autocomplete' => null,
+    'shared' => false,
+    'variant' => 'modal',
 ])
 
-<div x-data="{ showPassword: false }"
-     @open-login.window="showPassword = false"
-     @open-register.window="showPassword = false"
-     @open-forgot.window="showPassword = false"
-     @close-auth.window="showPassword = false"
+@php
+    $inputClasses = match ($variant) {
+        'profile' => 'w-full pl-3 pr-10 py-2 bg-white border rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 transition-colors [&::-ms-reveal]:hidden [&::-ms-clear]:hidden',
+        default => 'w-full pl-4 pr-11 py-3 bg-white border rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors [&::-ms-reveal]:hidden [&::-ms-clear]:hidden',
+    };
+@endphp
+
+<div @if(! $shared)
+         x-data="{ showPassword: false }"
+         @open-login.window="showPassword = false"
+         @open-register.window="showPassword = false"
+         @open-forgot.window="showPassword = false"
+         @close-auth.window="showPassword = false"
+     @endif
      class="relative">
     <input
         type="password"
@@ -20,9 +31,9 @@
         name="{{ $name }}"
         @if($required) required @endif
         @if($autocomplete) autocomplete="{{ $autocomplete }}" @endif
-        placeholder="{{ $placeholder }}"
+        @if($placeholder !== null && $placeholder !== '') placeholder="{{ $placeholder }}" @endif
         {{ $attributes->class([
-            'w-full pl-4 pr-11 py-3 bg-white border rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors [&::-ms-reveal]:hidden [&::-ms-clear]:hidden',
+            $inputClasses,
             'border-rose-500' => $hasError,
             'border-slate-200' => ! $hasError,
         ]) }}>
@@ -33,7 +44,7 @@
         :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'"
         :aria-pressed="showPassword.toString()"
         :title="showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'"
-        class="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none focus:text-blue-600 transition-colors cursor-pointer">
+        class="absolute inset-y-0 right-0 {{ $variant === 'profile' ? 'px-3' : 'px-3.5' }} flex items-center text-slate-400 hover:text-slate-600 focus:outline-none focus:text-blue-600 transition-colors cursor-pointer">
         <svg x-show="showPassword" style="display: none;" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
             <circle cx="12" cy="12" r="3" />

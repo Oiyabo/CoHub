@@ -247,20 +247,35 @@ class AuthenticationTest extends TestCase
         $this->actingAs($user)->get(route('register'))->assertRedirect(route('dashboard', absolute: false));
     }
 
-    public function test_login_and_register_modals_render_password_visibility_toggle_buttons(): void
+    public function test_auth_modals_and_profile_password_form_render_shared_visibility_toggles(): void
     {
         $response = $this->get('/');
         $response->assertOk()
             ->assertSee('id="modal_login_password"', false)
             ->assertSee('id="modal_register_password"', false)
             ->assertSee('id="modal_register_password_confirmation"', false)
+            ->assertSee('id="modal_reset_password"', false)
+            ->assertSee('id="modal_reset_password_confirmation"', false)
             ->assertSee(":type=\"showPassword ? 'text' : 'password'\"", false)
-            ->assertSee('showPassword = !showPassword', false);
+            ->assertSee('showPassword = !showPassword', false)
+            ->assertSee('d="m2 2 20 20"', false);
 
         $html = $response->getContent();
-        $this->assertSame(3, substr_count($html, 'showPassword = !showPassword'));
-        $this->assertSame(3, substr_count($html, '<svg x-show="showPassword"'));
-        $this->assertSame(3, substr_count($html, '<svg x-show="!showPassword"'));
-        $response->assertSee('d="m2 2 20 20"', false);
+        $this->assertSame(5, substr_count($html, 'showPassword = !showPassword'));
+        $this->assertSame(5, substr_count($html, '<svg x-show="showPassword"'));
+        $this->assertSame(5, substr_count($html, '<svg x-show="!showPassword"'));
+        // 3 Alpine state scopes: 1 login + 1 shared register + 1 shared reset
+        $this->assertSame(3, substr_count($html, 'x-data="{ showPassword: false }"'));
+
+        $user = User::factory()->create();
+        $profileRes = $this->actingAs($user)->get(route('profile.edit'))->assertOk()
+            ->assertSee('id="update_password_current_password"', false)
+            ->assertSee('id="update_password_password"', false)
+            ->assertSee('id="update_password_password_confirmation"', false);
+
+        $profileHtml = $profileRes->getContent();
+        $this->assertSame(3, substr_count($profileHtml, 'showPassword = !showPassword'));
+        // 2 Alpine state scopes: 1 current_password + 1 shared new password & confirmation
+        $this->assertSame(2, substr_count($profileHtml, 'x-data="{ showPassword: false }"'));
     }
 }

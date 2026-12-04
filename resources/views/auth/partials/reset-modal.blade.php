@@ -47,27 +47,41 @@
                 @endif
             </div>
 
-            <div>
-                <label for="modal_reset_password" class="block text-xs font-bold text-slate-700 mb-1.5">
-                    Kata sandi baru
-                </label>
-                <input type="password" id="modal_reset_password" name="password" required placeholder="••••••••"
-                    class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors {{ ($isResetAuth && $errors->has('password')) ? 'border-rose-500' : '' }}">
-                @if($isResetAuth && $errors->has('password'))
-                    <p class="mt-1 text-xs text-rose-600 font-medium">{{ $errors->first('password') }}</p>
-                @endif
-            </div>
+            <div x-data="{ showPassword: false }"
+                 @open-login.window="showPassword = false"
+                 @open-register.window="showPassword = false"
+                 @open-forgot.window="showPassword = false"
+                 @close-auth.window="showPassword = false"
+                 class="space-y-4">
+                <div>
+                    <label for="modal_reset_password" class="block text-xs font-bold text-slate-700 mb-1.5">
+                        Kata sandi baru
+                    </label>
+                    <x-password-input
+                        id="modal_reset_password"
+                        name="password"
+                        autocomplete="new-password"
+                        :shared="true"
+                        :has-error="$isResetAuth && $errors->has('password')" />
+                    @if($isResetAuth && $errors->has('password'))
+                        <p class="mt-1 text-xs text-rose-600 font-medium">{{ $errors->first('password') }}</p>
+                    @endif
+                </div>
 
-            <div>
-                <label for="modal_reset_password_confirmation" class="block text-xs font-bold text-slate-700 mb-1.5">
-                    Konfirmasi kata sandi baru
-                </label>
-                <input type="password" id="modal_reset_password_confirmation" name="password_confirmation" required
-                    placeholder="••••••••"
-                    class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors {{ ($isResetAuth && $errors->has('password_confirmation')) ? 'border-rose-500' : '' }}">
-                @if($isResetAuth && $errors->has('password_confirmation'))
-                    <p class="mt-1 text-xs text-rose-600 font-medium">{{ $errors->first('password_confirmation') }}</p>
-                @endif
+                <div>
+                    <label for="modal_reset_password_confirmation" class="block text-xs font-bold text-slate-700 mb-1.5">
+                        Konfirmasi kata sandi baru
+                    </label>
+                    <x-password-input
+                        id="modal_reset_password_confirmation"
+                        name="password_confirmation"
+                        autocomplete="new-password"
+                        :shared="true"
+                        :has-error="$isResetAuth && $errors->has('password_confirmation')" />
+                    @if($isResetAuth && $errors->has('password_confirmation'))
+                        <p class="mt-1 text-xs text-rose-600 font-medium">{{ $errors->first('password_confirmation') }}</p>
+                    @endif
+                </div>
             </div>
 
             <div class="pt-2">

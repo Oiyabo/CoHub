@@ -169,32 +169,41 @@
                 @endif
             </div>
 
-            <div>
-                <label for="modal_register_password" class="block text-xs font-bold text-slate-700 mb-1.5">
-                    Kata sandi
-                </label>
-                <x-password-input
-                    id="modal_register_password"
-                    name="password"
-                    autocomplete="new-password"
-                    :has-error="$isRegisterAuth && $errors->has('password')" />
-                @if($isRegisterAuth && $errors->has('password'))
-                    <p class="mt-1 text-xs text-rose-600 font-medium">{{ $errors->first('password') }}</p>
-                @endif
-            </div>
+            <div x-data="{ showPassword: false }"
+                 @open-login.window="showPassword = false"
+                 @open-register.window="showPassword = false"
+                 @open-forgot.window="showPassword = false"
+                 @close-auth.window="showPassword = false"
+                 class="space-y-4">
+                <div>
+                    <label for="modal_register_password" class="block text-xs font-bold text-slate-700 mb-1.5">
+                        Kata sandi
+                    </label>
+                    <x-password-input
+                        id="modal_register_password"
+                        name="password"
+                        autocomplete="new-password"
+                        :shared="true"
+                        :has-error="$isRegisterAuth && $errors->has('password')" />
+                    @if($isRegisterAuth && $errors->has('password'))
+                        <p class="mt-1 text-xs text-rose-600 font-medium">{{ $errors->first('password') }}</p>
+                    @endif
+                </div>
 
-            <div>
-                <label for="modal_register_password_confirmation" class="block text-xs font-bold text-slate-700 mb-1.5">
-                    Konfirmasi kata sandi
-                </label>
-                <x-password-input
-                    id="modal_register_password_confirmation"
-                    name="password_confirmation"
-                    autocomplete="new-password"
-                    :has-error="$isRegisterAuth && $errors->has('password_confirmation')" />
-                @if($isRegisterAuth && $errors->has('password_confirmation'))
-                    <p class="mt-1 text-xs text-rose-600 font-medium">{{ $errors->first('password_confirmation') }}</p>
-                @endif
+                <div>
+                    <label for="modal_register_password_confirmation" class="block text-xs font-bold text-slate-700 mb-1.5">
+                        Konfirmasi kata sandi
+                    </label>
+                    <x-password-input
+                        id="modal_register_password_confirmation"
+                        name="password_confirmation"
+                        autocomplete="new-password"
+                        :shared="true"
+                        :has-error="$isRegisterAuth && $errors->has('password_confirmation')" />
+                    @if($isRegisterAuth && $errors->has('password_confirmation'))
+                        <p class="mt-1 text-xs text-rose-600 font-medium">{{ $errors->first('password_confirmation') }}</p>
+                    @endif
+                </div>
             </div>
 
             <div class="pt-2">
