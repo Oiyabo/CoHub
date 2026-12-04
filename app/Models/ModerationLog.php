@@ -50,6 +50,11 @@ class ModerationLog extends Model
             'hide'    => 'Disembunyikan',
             'delete'  => 'Dihapus',
             'dismiss' => 'Diabaikan',
+            'resolve' => 'Diselesaikan',
+            'block'   => 'Diblokir',
+            'unblock' => 'Dipulihkan',
+            'close'   => 'Ditutup',
+            'reopen'  => 'Dibuka Kembali',
             default   => ucfirst($this->action),
         };
     }
@@ -57,9 +62,11 @@ class ModerationLog extends Model
     public function getTargetTypeLabelAttribute(): string
     {
         return match ($this->target_type) {
-            'post'    => 'Postingan',
-            'comment' => 'Komentar',
-            default   => 'Konten',
+            'post'      => 'Postingan',
+            'comment'   => 'Komentar',
+            'user'      => 'Pengguna',
+            'community' => 'Komunitas',
+            default     => 'Konten',
         };
     }
 }

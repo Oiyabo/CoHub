@@ -12,7 +12,7 @@
             <li>{{ number_format($sidebarStats['total_users']) }} pengguna</li>
             <li>{{ number_format($sidebarStats['active_communities']) }} komunitas aktif</li>
             <li>{{ number_format($sidebarStats['total_posts']) }} postingan</li>
-            <li>{{ number_format($sidebarStats['pending_reports']) }} laporan menunggu</li>
+            <li id="admin-sidebar-pending-reports">{{ number_format($sidebarStats['pending_reports']) }} laporan menunggu</li>
         </ul>
     </div>
 </div>

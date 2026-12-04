@@ -264,6 +264,18 @@ class AdminController extends Controller
         }
 
         $action = $user->isBlocked() ? 'block_user' : 'unblock_user';
+        ModerationService::recordLog(
+            community: null,
+            actor: Auth::user(),
+            action: $user->isBlocked() ? 'block' : 'unblock',
+            targetType: 'user',
+            targetId: $user->id,
+            snapshot: $user->username ? '@' . $user->username : $user->name,
+            authorId: $user->id,
+            note: $user->isBlocked() ? ($user->blocked_reason ?? null) : null,
+            reportsAffected: 0
+        );
+
         ModerationNotification::send(
             actor: Auth::user(),
             actionType: $action,
@@ -320,6 +332,17 @@ class AdminController extends Controller
         $community->update(['is_closed' => ! $community->isClosed()]);
 
         $action = $community->isClosed() ? 'close_community' : 'reopen_community';
+        ModerationService::recordLog(
+            community: $community,
+            actor: Auth::user(),
+            action: $community->isClosed() ? 'close' : 'reopen',
+            targetType: 'community',
+            targetId: $community->id,
+            snapshot: 'c/' . $community->name,
+            authorId: $community->created_by,
+            reportsAffected: 0
+        );
+
         ModerationNotification::send(
             actor: Auth::user(),
             actionType: $action,
@@ -338,7 +361,24 @@ class AdminController extends Controller
     public function deleteCommunity(Community $community)
     {
         $name = $community->name;
+        $communityId = $community->id;
+        $creatorId = $community->created_by;
+        $deletedReportsCount = SafeSchema::hasTable('reports')
+            ? Report::where('reportable_type', 'community')->where('reportable_id', $communityId)->count()
+            : 0;
+
         CommunityService::deleteCommunity($community);
+
+        ModerationService::recordLog(
+            community: null,
+            actor: Auth::user(),
+            action: 'delete',
+            targetType: 'community',
+            targetId: $communityId,
+            snapshot: 'c/' . $name,
+            authorId: $creatorId,
+            reportsAffected: $deletedReportsCount
+        );
 
         return response()->json([
             'success' => true,
@@ -356,7 +396,7 @@ class AdminController extends Controller
 
         $allowedStatuses = ['all', 'new', 'reviewed', 'resolved', 'dismissed'];
         $allowedTypes = ['all', 'post', 'comment', 'user', 'community'];
-        $allowedActions = ['all', 'approve', 'hide', 'delete', 'dismiss'];
+        $allowedActions = ['all', 'approve', 'hide', 'delete', 'dismiss', 'resolve', 'block', 'unblock', 'close', 'reopen'];
         $allowedSorts = ['latest', 'most_reported', 'priority'];
 
         $statusFilter = in_array($request->get('status', 'all'), $allowedStatuses, true)
@@ -373,80 +413,22 @@ class AdminController extends Controller
             : 'latest';
         $search = trim((string) $request->get('search', ''));
 
-        $statusCounts = [
-            'all' => 0,
-            'new' => 0,
-            'reviewed' => 0,
-            'resolved' => 0,
-            'dismissed' => 0,
-        ];
-        $typeCounts = [
-            'all' => 0,
-            'post' => 0,
-            'comment' => 0,
-            'user' => 0,
-            'community' => 0,
-        ];
-        $actionCounts = [
-            'all' => 0,
-            'approve' => 0,
-            'hide' => 0,
-            'delete' => 0,
-            'dismiss' => 0,
-        ];
+        $counters = $this->buildReportCounters($tab, $statusFilter, $actionFilter);
+        $statusCounts = $counters['status_counts'];
+        $typeCounts = $counters['type_counts'];
+        $actionCounts = $counters['action_counts'];
 
         $hasReportsTable = SafeSchema::hasTable('reports');
         $hasLogsTable = SafeSchema::hasTable('moderation_logs');
-
-        if ($hasLogsTable) {
-            $logRaw = ModerationLog::selectRaw('action, count(*) as total')
-                ->groupBy('action')
-                ->pluck('total', 'action');
-
-            $actionCounts = [
-                'all' => (int) $logRaw->sum(),
-                'approve' => (int) ($logRaw['approve'] ?? 0),
-                'hide' => (int) ($logRaw['hide'] ?? 0),
-                'delete' => (int) ($logRaw['delete'] ?? 0),
-                'dismiss' => (int) ($logRaw['dismiss'] ?? 0),
-            ];
-        }
-
-        if ($hasReportsTable) {
-            $statusRaw = Report::selectRaw('status, count(*) as total')
-                ->groupBy('status')
-                ->pluck('total', 'status');
-
-            $statusCounts = [
-                'all' => (int) $statusRaw->sum(),
-                'new' => (int) ($statusRaw['new'] ?? 0),
-                'reviewed' => (int) ($statusRaw['reviewed'] ?? 0),
-                'resolved' => (int) ($statusRaw['resolved'] ?? 0),
-                'dismissed' => (int) ($statusRaw['dismissed'] ?? 0),
-            ];
-        }
 
         $logs = new LengthAwarePaginator([], 0, 15);
         $reports = new LengthAwarePaginator([], 0, 15);
 
         if ($tab === 'logs') {
             if ($hasLogsTable) {
-                $logTypeRaw = ModerationLog::when($actionFilter !== 'all', fn ($q) => $q->where('action', $actionFilter))
-                    ->selectRaw('target_type, count(*) as total')
-                    ->groupBy('target_type')
-                    ->pluck('total', 'target_type');
-
-                $typeCounts = [
-                    'all' => (int) $logTypeRaw->sum(),
-                    'post' => (int) ($logTypeRaw['post'] ?? 0),
-                    'comment' => (int) ($logTypeRaw['comment'] ?? 0),
-                    'user' => 0,
-                    'community' => 0,
-                ];
-
                 $logs = ModerationLog::with(['community', 'moderator', 'targetAuthor'])
                     ->when($actionFilter !== 'all', fn ($q) => $q->where('action', $actionFilter))
-                    ->when(in_array($typeFilter, ['post', 'comment'], true), fn ($q) => $q->where('target_type', $typeFilter))
+                    ->when($typeFilter !== 'all', fn ($q) => $q->where('target_type', $typeFilter))
                     ->when($search !== '', function (Builder $q) use ($search) {
                         $term = '%' . mb_strtolower($search) . '%';
                         $q->where(function (Builder $sub) use ($term) {
@@ -494,19 +476,6 @@ class AdminController extends Controller
                 'actionCounts'
             ));
         }
-
-        $typeRaw = Report::when($statusFilter !== 'all', fn ($q) => $q->where('status', $statusFilter))
-            ->selectRaw('reportable_type, count(*) as total')
-            ->groupBy('reportable_type')
-            ->pluck('total', 'reportable_type');
-
-        $typeCounts = [
-            'all' => (int) $typeRaw->sum(),
-            'post' => (int) ($typeRaw['post'] ?? 0),
-            'comment' => (int) ($typeRaw['comment'] ?? 0),
-            'user' => (int) ($typeRaw['user'] ?? 0),
-            'community' => (int) ($typeRaw['community'] ?? 0),
-        ];
 
         $matchingReports = Report::with(['reporter', 'reviewer'])
             ->when($statusFilter !== 'all', fn ($q) => $q->where('status', $statusFilter))
@@ -731,6 +700,156 @@ class AdminController extends Controller
         ];
     }
 
+    private function buildReportCounters(string $tab = 'reports', string $statusFilter = 'all', string $actionFilter = 'all'): array
+    {
+        $hasReportsTable = SafeSchema::hasTable('reports');
+        $hasLogsTable = SafeSchema::hasTable('moderation_logs');
+
+        $statusCounts = [
+            'all' => 0,
+            'new' => 0,
+            'reviewed' => 0,
+            'resolved' => 0,
+            'dismissed' => 0,
+        ];
+        $typeCounts = [
+            'all' => 0,
+            'post' => 0,
+            'comment' => 0,
+            'user' => 0,
+            'community' => 0,
+        ];
+        $actionCounts = [
+            'all' => 0,
+            'approve' => 0,
+            'hide' => 0,
+            'delete' => 0,
+            'dismiss' => 0,
+            'resolve' => 0,
+            'block' => 0,
+            'unblock' => 0,
+            'close' => 0,
+            'reopen' => 0,
+        ];
+
+        if ($hasLogsTable) {
+            $logRaw = ModerationLog::selectRaw('action, count(*) as total')
+                ->groupBy('action')
+                ->pluck('total', 'action');
+
+            $actionCounts = [
+                'all' => (int) $logRaw->sum(),
+                'approve' => (int) ($logRaw['approve'] ?? 0),
+                'hide' => (int) ($logRaw['hide'] ?? 0),
+                'delete' => (int) ($logRaw['delete'] ?? 0),
+                'dismiss' => (int) ($logRaw['dismiss'] ?? 0),
+                'resolve' => (int) ($logRaw['resolve'] ?? 0),
+                'block' => (int) ($logRaw['block'] ?? 0),
+                'unblock' => (int) ($logRaw['unblock'] ?? 0),
+                'close' => (int) ($logRaw['close'] ?? 0),
+                'reopen' => (int) ($logRaw['reopen'] ?? 0),
+            ];
+        }
+
+        if ($hasReportsTable) {
+            $statusRaw = Report::selectRaw('status, count(*) as total')
+                ->groupBy('status')
+                ->pluck('total', 'status');
+
+            $statusCounts = [
+                'all' => (int) $statusRaw->sum(),
+                'new' => (int) ($statusRaw['new'] ?? 0),
+                'reviewed' => (int) ($statusRaw['reviewed'] ?? 0),
+                'resolved' => (int) ($statusRaw['resolved'] ?? 0),
+                'dismissed' => (int) ($statusRaw['dismissed'] ?? 0),
+            ];
+        }
+
+        if ($tab === 'logs' && $hasLogsTable) {
+            $logTypeRaw = ModerationLog::when($actionFilter !== 'all', fn ($q) => $q->where('action', $actionFilter))
+                ->selectRaw('target_type, count(*) as total')
+                ->groupBy('target_type')
+                ->pluck('total', 'target_type');
+
+            $typeCounts = [
+                'all' => (int) $logTypeRaw->sum(),
+                'post' => (int) ($logTypeRaw['post'] ?? 0),
+                'comment' => (int) ($logTypeRaw['comment'] ?? 0),
+                'user' => (int) ($logTypeRaw['user'] ?? 0),
+                'community' => (int) ($logTypeRaw['community'] ?? 0),
+            ];
+        } elseif ($hasReportsTable) {
+            $typeRaw = Report::when($statusFilter !== 'all', fn ($q) => $q->where('status', $statusFilter))
+                ->selectRaw('reportable_type, count(*) as total')
+                ->groupBy('reportable_type')
+                ->pluck('total', 'reportable_type');
+
+            $typeCounts = [
+                'all' => (int) $typeRaw->sum(),
+                'post' => (int) ($typeRaw['post'] ?? 0),
+                'comment' => (int) ($typeRaw['comment'] ?? 0),
+                'user' => (int) ($typeRaw['user'] ?? 0),
+                'community' => (int) ($typeRaw['community'] ?? 0),
+            ];
+        }
+
+        return [
+            'status_counts'   => $statusCounts,
+            'type_counts'     => $typeCounts,
+            'action_counts'   => $actionCounts,
+            'pending_reports' => $statusCounts['new'] + $statusCounts['reviewed'],
+        ];
+    }
+
+    private function buildGroupReportState(Report $report): array
+    {
+        $items = Report::with('reporter')
+            ->where('reportable_type', $report->reportable_type)
+            ->where('reportable_id', $report->reportable_id)
+            ->latest()
+            ->get();
+
+        $groupStatus = 'dismissed';
+        if ($items->contains('status', 'new')) {
+            $groupStatus = 'new';
+        } elseif ($items->contains('status', 'reviewed')) {
+            $groupStatus = 'reviewed';
+        } elseif ($items->contains('status', 'resolved')) {
+            $groupStatus = 'resolved';
+        }
+
+        $groupStatusLabel = match ($groupStatus) {
+            'new'       => 'Baru',
+            'reviewed'  => 'Ditinjau',
+            'resolved'  => 'Selesai',
+            'dismissed' => 'Diabaikan',
+            default     => ucfirst($groupStatus),
+        };
+
+        $mappedItems = $items->map(function ($item) {
+            $reporterDisplay = $item->reporter
+                ? $item->reporter->name . ($item->reporter->username ? ' (@' . $item->reporter->username . ')' : '')
+                : 'Pengguna tidak dikenal';
+
+            return [
+                'id'                    => $item->id,
+                'reporter_id'           => $item->reporter_id,
+                'reporter'              => $reporterDisplay,
+                'reason'                => $item->reason,
+                'status'                => $item->status,
+                'status_label'          => $item->status_label,
+                'reported_at_human'     => $item->created_at?->locale('id')->diffForHumans() ?? '-',
+                'reported_at_formatted' => $item->created_at?->format('d M Y, H:i') ?? '-',
+            ];
+        })->values()->all();
+
+        return [
+            'group_status'       => $groupStatus,
+            'group_status_label' => $groupStatusLabel,
+            'group_items'        => $mappedItems,
+        ];
+    }
+
     public function reviewReport(Request $request, Report $report)
     {
         $validated = $request->validate([
@@ -738,7 +857,12 @@ class AdminController extends Controller
             'content_action' => ['nullable', 'in:approve,hide,delete'],
             'note'           => ['nullable', 'string', 'max:255'],
             'apply_to_group' => ['sometimes', 'boolean'],
+            'status_filter'  => ['nullable', 'string'],
         ]);
+
+        $statusFilter = in_array($request->input('status_filter', 'all'), ['all', 'new', 'reviewed', 'resolved', 'dismissed'], true)
+            ? $request->input('status_filter', 'all')
+            : 'all';
 
         if (! empty($validated['content_action'])) {
             $target = $report->resolveTarget();
@@ -779,14 +903,26 @@ class AdminController extends Controller
                 'delete'  => 'Konten dihapus dan laporan diselesaikan.',
             };
 
+            $counters = $this->buildReportCounters('reports', $statusFilter);
+            $groupState = $this->buildGroupReportState($report);
+
             return response()->json([
-                'success'            => true,
-                'status'             => $result['report_status'],
-                'status_label'       => $result['report_status_label'],
-                'target_state'       => $result['target_state'],
-                'target_state_label' => $result['target_state_label'],
-                'updated_count'      => $result['updated_count'],
-                'message'            => $actionMsg,
+                'success'              => true,
+                'status'               => $result['report_status'],
+                'status_label'         => $result['report_status_label'],
+                'target_state'         => $result['target_state'],
+                'target_state_label'   => $result['target_state_label'],
+                'can_moderate_content' => $validated['content_action'] !== 'delete',
+                'target_url'           => $validated['content_action'] === 'delete' && $target instanceof Post ? null : ($target instanceof Post ? route('posts.show', $target) : ($target->post ? route('posts.show', $target->post) : null)),
+                'updated_count'        => $result['updated_count'],
+                'group_status'         => $groupState['group_status'],
+                'group_status_label'   => $groupState['group_status_label'],
+                'group_items'          => $groupState['group_items'],
+                'status_counts'        => $counters['status_counts'],
+                'type_counts'          => $counters['type_counts'],
+                'action_counts'        => $counters['action_counts'],
+                'pending_reports'      => $counters['pending_reports'],
+                'message'              => $actionMsg,
             ]);
         }
 
@@ -826,13 +962,40 @@ class AdminController extends Controller
                 $target instanceof Comment   => $target->post?->community,
                 default                      => null,
             };
+
+            $snapshot = match (true) {
+                $target instanceof Post || $target instanceof Comment => ModerationService::snapshotFor($target),
+                default => $targetMeta['display_title'],
+            };
+
+            $authorId = match (true) {
+                $target instanceof Post || $target instanceof Comment => $target->user_id,
+                $target instanceof Community => $target->created_by,
+                $target instanceof User => $target->id,
+                default => null,
+            };
+
+            ModerationService::recordLog(
+                community: $community,
+                actor: Auth::user(),
+                action: $validated['status'] === 'dismissed' ? 'dismiss' : 'resolve',
+                targetType: $report->reportable_type,
+                targetId: (int) $report->reportable_id,
+                snapshot: $snapshot,
+                authorId: $authorId,
+                reportId: $report->id,
+                note: $validated['note'] ?? null,
+                reportsAffected: max(1, $updatedCount)
+            );
+
             ModerationService::notifyReporters(
                 reporterIds: $reporterIds,
                 outcome: $validated['status'],
                 actor: Auth::user(),
                 community: $community,
                 targetLabel: $targetMeta['display_title'],
-                contentUrl: $targetMeta['target_url']
+                contentUrl: $targetMeta['target_url'],
+                authorId: $authorId
             );
         }
 
@@ -840,12 +1003,22 @@ class AdminController extends Controller
             ? "{$updatedCount} laporan untuk target ini diperbarui menjadi {$report->status_label}."
             : "Status laporan #{$report->id} diperbarui menjadi {$report->status_label}.";
 
+        $counters = $this->buildReportCounters('reports', $statusFilter);
+        $groupState = $this->buildGroupReportState($report);
+
         return response()->json([
-            'success'       => true,
-            'status'        => $report->status,
-            'status_label'  => $report->status_label,
-            'updated_count' => $updatedCount,
-            'message'       => $msg,
+            'success'            => true,
+            'status'             => $report->status,
+            'status_label'       => $report->status_label,
+            'updated_count'      => $updatedCount,
+            'group_status'       => $groupState['group_status'],
+            'group_status_label' => $groupState['group_status_label'],
+            'group_items'        => $groupState['group_items'],
+            'status_counts'      => $counters['status_counts'],
+            'type_counts'        => $counters['type_counts'],
+            'action_counts'      => $counters['action_counts'],
+            'pending_reports'    => $counters['pending_reports'],
+            'message'            => $msg,
         ]);
     }
 
@@ -853,11 +1026,32 @@ class AdminController extends Controller
     {
         $deleteTarget = $request->boolean('delete_target', false);
         $applyToGroup = $request->boolean('apply_to_group', false);
+        $statusFilter = in_array($request->input('status_filter', 'all'), ['all', 'new', 'reviewed', 'resolved', 'dismissed'], true)
+            ? $request->input('status_filter', 'all')
+            : 'all';
+
+        $affectedReportsCount = $applyToGroup
+            ? Report::where('reportable_type', $report->reportable_type)->where('reportable_id', $report->reportable_id)->count()
+            : 1;
 
         if ($deleteTarget) {
             $target = $report->resolveTarget();
             if ($target instanceof Community) {
-                $target->delete();
+                $commName = $target->name;
+                $commId = $target->id;
+                $commCreator = $target->created_by;
+                CommunityService::deleteCommunity($target);
+                ModerationService::recordLog(
+                    community: null,
+                    actor: Auth::user(),
+                    action: 'delete',
+                    targetType: 'community',
+                    targetId: $commId,
+                    snapshot: 'c/' . $commName,
+                    authorId: $commCreator,
+                    note: $report->reason,
+                    reportsAffected: $affectedReportsCount
+                );
             } elseif ($target instanceof Post) {
                 ModerationService::recordExternalDeletion($target, Auth::user());
                 ModerationService::deletePostAssets($target);
@@ -876,6 +1070,17 @@ class AdminController extends Controller
                     $payload['blocked_reason'] = $report->reason;
                 }
                 $target->update($payload);
+                ModerationService::recordLog(
+                    community: null,
+                    actor: Auth::user(),
+                    action: 'block',
+                    targetType: 'user',
+                    targetId: $target->id,
+                    snapshot: $target->username ? '@' . $target->username : $target->name,
+                    authorId: $target->id,
+                    note: $report->reason,
+                    reportsAffected: $affectedReportsCount
+                );
                 ModerationNotification::send(
                     actor: Auth::user(),
                     actionType: 'block_user',
@@ -899,10 +1104,16 @@ class AdminController extends Controller
                 ? "{$deletedCount} laporan untuk target ini berhasil dihapus."
                 : 'Laporan berhasil dihapus.');
 
+        $counters = $this->buildReportCounters('reports', $statusFilter);
+
         return response()->json([
-            'success'       => true,
-            'deleted_count' => $deletedCount,
-            'message'       => $message,
+            'success'         => true,
+            'deleted_count'   => $deletedCount,
+            'status_counts'   => $counters['status_counts'],
+            'type_counts'     => $counters['type_counts'],
+            'action_counts'   => $counters['action_counts'],
+            'pending_reports' => $counters['pending_reports'],
+            'message'         => $message,
         ]);
     }
 

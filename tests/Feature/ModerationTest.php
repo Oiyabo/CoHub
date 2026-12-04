@@ -1405,4 +1405,139 @@ class ModerationTest extends TestCase
             ->assertSee(':disabled="submitting || reason.trim().length < 3"', false)
             ->assertSee('Mengirim...');
     }
+
+    public function test_admin_and_general_moderation_save_logs_and_return_live_counts(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $moderator = User::factory()->create();
+        $author = User::factory()->create(['name' => 'Penulis Umum', 'username' => 'penulis_umum']);
+        $reporter = User::factory()->create();
+
+        $community = $this->createCommunityWithModerator(User::factory()->create(), $moderator, 'komunitas-hitung');
+
+        $generalPost = Post::create([
+            'user_id' => $author->id,
+            'community_id' => null,
+            'title' => 'Postingan Umum Tanpa Komunitas',
+            'content' => 'Konten umum.',
+            'status' => 'published',
+        ]);
+
+        $commPost = Post::create([
+            'user_id' => $author->id,
+            'community_id' => $community->id,
+            'title' => 'Postingan Komunitas Uji Hitungan',
+            'content' => 'Konten komunitas.',
+            'status' => 'published',
+        ]);
+
+        $generalReport = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'post',
+            'reportable_id' => $generalPost->id,
+            'reason' => 'Spam umum',
+            'status' => 'new',
+        ]);
+
+        $commReport = Report::create([
+            'reporter_id' => $reporter->id,
+            'reportable_type' => 'post',
+            'reportable_id' => $commPost->id,
+            'reason' => 'Pelanggaran komunitas',
+            'status' => 'new',
+        ]);
+
+        // 1. Admin ubah status laporan menjadi Ditinjau -> status_counts langsung terbarui (new: 1, reviewed: 1)
+        $this->actingAs($admin)
+            ->postJson(route('admin.reports.review', $generalReport), [
+                'status' => 'reviewed',
+                'status_filter' => 'all',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'status' => 'reviewed',
+                'pending_reports' => 2,
+                'status_counts' => [
+                    'all' => 2,
+                    'new' => 1,
+                    'reviewed' => 1,
+                    'resolved' => 0,
+                    'dismissed' => 0,
+                ],
+            ]);
+
+        // 2. Admin sembunyikan postingan umum -> tersimpan ke moderation_logs (community_id = null) & action_counts bertambah
+        $this->actingAs($admin)
+            ->postJson(route('admin.reports.review', $generalReport), [
+                'content_action' => 'hide',
+                'note' => 'Moderasi postingan umum',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'status' => 'resolved',
+                'target_state' => 'hidden',
+                'pending_reports' => 1,
+                'status_counts' => [
+                    'all' => 2,
+                    'new' => 1,
+                    'reviewed' => 0,
+                    'resolved' => 1,
+                    'dismissed' => 0,
+                ],
+                'action_counts' => [
+                    'all' => 1,
+                    'hide' => 1,
+                ],
+            ]);
+
+        $this->assertDatabaseHas('moderation_logs', [
+            'community_id' => null,
+            'moderator_id' => $admin->id,
+            'target_type' => 'post',
+            'target_id' => $generalPost->id,
+            'action' => 'hide',
+            'note' => 'Moderasi postingan umum',
+        ]);
+
+        // 3. Moderator komunitas mengabaikan laporan komunitas -> mengembalikan counter terbaru & menyimpan log dismiss
+        $this->actingAs($moderator)
+            ->postJson(route('communities.moderation.action', ['community' => $community->name, 'report' => $commReport->id]), [
+                'action' => 'dismiss',
+                'note' => 'Tidak melanggar aturan',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'report_status' => 'dismissed',
+                'status_counts' => [
+                    'queue' => 0,
+                    'all' => 1,
+                    'new' => 0,
+                    'reviewed' => 0,
+                    'resolved' => 0,
+                    'dismissed' => 1,
+                ],
+                'action_counts' => [
+                    'all' => 1,
+                    'dismiss' => 1,
+                ],
+            ]);
+
+        // 4. Halaman Admin & Moderasi Komunitas memiliki binding reaktif untuk badge count dan label log umum
+        $this->actingAs($admin)
+            ->get(route('admin.reports.index', ['tab' => 'logs']))
+            ->assertOk()
+            ->assertSee('Postingan Umum Tanpa Komunitas')
+            ->assertSee('Platform / Umum')
+            ->assertSee('x-text="statusCounts.all ?? 0"', false)
+            ->assertSee('x-text="actionCounts.all ?? 0"', false);
+
+        $this->actingAs($moderator)
+            ->get(route('communities.moderation.index', $community->name))
+            ->assertOk()
+            ->assertSee('x-text="statusCounts.queue ?? 0"', false)
+            ->assertSee('x-text="actionCounts.all ?? 0"', false);
+    }
 }

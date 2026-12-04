@@ -19,6 +19,7 @@ class ModerationService
             return str((string) $target->title)->limit(120)->toString();
         }
 
+        $target->loadMissing('post');
         $postTitle = $target->post?->title ?? 'Postingan';
         $snippet = $target->deleted_at !== null
             ? '[komentar dihapus]'
@@ -58,19 +59,19 @@ class ModerationService
         ?string $note = null,
         int $reportsAffected = 1
     ): void {
-        if (! $community || ! SafeSchema::hasTable('moderation_logs')) {
+        if (! SafeSchema::hasTable('moderation_logs')) {
             return;
         }
 
         $cleanNote = $note !== null ? trim($note) : '';
 
         ModerationLog::create([
-            'community_id'     => $community->id,
+            'community_id'     => $community?->id,
             'moderator_id'     => $actor->id,
             'report_id'        => $reportId,
             'target_type'      => $targetType,
             'target_id'        => $targetId,
-            'target_snapshot'  => $snapshot,
+            'target_snapshot'  => str($snapshot)->limit(240)->toString(),
             'target_author_id' => $authorId,
             'action'           => $action,
             'note'             => $cleanNote !== '' ? $cleanNote : null,

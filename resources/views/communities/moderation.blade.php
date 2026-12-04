@@ -89,15 +89,15 @@
                 <div class="space-y-2 text-xs text-slate-600">
                     <div class="flex items-center justify-between">
                         <span>Antrean aktif</span>
-                        <span class="font-bold text-rose-600">{{ $statusCounts['queue'] ?? 0 }} laporan</span>
+                        <span id="mod-sidebar-queue" class="font-bold text-rose-600">{{ $statusCounts['queue'] ?? 0 }} laporan</span>
                     </div>
                     <div class="flex items-center justify-between">
                         <span>Total semua laporan</span>
-                        <span class="font-semibold text-slate-800">{{ $statusCounts['all'] ?? 0 }}</span>
+                        <span id="mod-sidebar-all" class="font-semibold text-slate-800">{{ $statusCounts['all'] ?? 0 }}</span>
                     </div>
                     <div class="flex items-center justify-between">
                         <span>Riwayat tindakan</span>
-                        <span class="font-semibold text-slate-800">{{ $actionCounts['all'] ?? 0 }} log</span>
+                        <span id="mod-sidebar-logs" class="font-semibold text-slate-800">{{ $actionCounts['all'] ?? 0 }} log</span>
                     </div>
                     <div class="flex items-center justify-between">
                         <span>Total anggota</span>
@@ -185,14 +185,17 @@
             <a href="{{ route('communities.moderation.index', ['community' => $community->name]) }}"
                class="px-4 py-1.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 {{ $tab === 'queue' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
                 <span>Antrean Laporan</span>
-                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ ($statusCounts['queue'] ?? 0) > 0 ? 'bg-rose-100 text-rose-700' : 'bg-white/60 text-slate-500' }}">
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
+                      :class="(statusCounts.queue || 0) > 0 ? 'bg-rose-100 text-rose-700' : 'bg-white/60 text-slate-500'"
+                      x-text="statusCounts.queue ?? 0">
                     {{ $statusCounts['queue'] ?? 0 }}
                 </span>
             </a>
             <a href="{{ route('communities.moderation.index', ['community' => $community->name, 'tab' => 'logs']) }}"
                class="px-4 py-1.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 {{ $tab === 'logs' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
                 <span>Riwayat Moderasi</span>
-                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ $tab === 'logs' ? 'bg-slate-100 text-slate-700' : 'bg-white/70 text-slate-600' }}">
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ $tab === 'logs' ? 'bg-slate-100 text-slate-700' : 'bg-white/70 text-slate-600' }}"
+                      x-text="actionCounts.all ?? 0">
                     {{ $actionCounts['all'] ?? 0 }}
                 </span>
             </a>
@@ -233,7 +236,8 @@
                             @click="open = !open"
                             class="px-3.5 py-2.5 rounded-2xl border border-slate-200/80 bg-white hover:border-slate-300 text-xs font-semibold text-slate-700 shadow-2xs inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors">
                         <span>{{ $typeOptions[$typeFilter] ?? 'Semua Jenis' }}</span>
-                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none bg-slate-100 text-slate-600">
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none bg-slate-100 text-slate-600"
+                              x-text="typeCounts[typeFilter] ?? 0">
                             {{ $typeCounts[$typeFilter] ?? 0 }}
                         </span>
                         <svg class="w-3.5 h-3.5 text-slate-400 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -249,7 +253,8 @@
                             <a href="{{ $buildModerationUrl(['type' => $typeKey]) }}"
                                class="px-3.5 py-2 text-xs flex items-center justify-between gap-2 transition-colors {{ $typeFilter === $typeKey ? 'bg-blue-50/70 text-blue-700 font-bold' : 'text-slate-700 hover:bg-slate-50 font-medium' }}">
                                 <span>{{ $typeLabel }}</span>
-                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
+                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600"
+                                      x-text="typeCounts['{{ $typeKey }}'] ?? 0">
                                     {{ $typeCounts[$typeKey] ?? 0 }}
                                 </span>
                             </a>
@@ -369,14 +374,15 @@
                 <div class="inline-flex items-center gap-1 bg-slate-200/70 p-1 rounded-2xl flex-wrap">
                     @foreach($statusTabs as $statusKey => $statusLabel)
                         @php
-                            $countVal = $statusCounts[$statusKey] ?? 0;
                             $isActive = $statusFilter === $statusKey;
                         @endphp
                         <a href="{{ $buildModerationUrl(['status' => $statusKey]) }}"
                            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 whitespace-nowrap {{ $isActive ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
                             <span>{{ $statusLabel }}</span>
-                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none {{ ($statusKey === 'queue' || $statusKey === 'new') && $countVal > 0 ? 'bg-rose-100 text-rose-700' : ($countVal === 0 ? 'bg-white/50 text-slate-400' : ($isActive ? 'bg-slate-100 text-slate-700' : 'bg-white/70 text-slate-600')) }}">
-                                {{ $countVal }}
+                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
+                                  :class="('{{ $statusKey }}' === 'queue' || '{{ $statusKey }}' === 'new') && (statusCounts['{{ $statusKey }}'] ?? 0) > 0 ? 'bg-rose-100 text-rose-700' : ((statusCounts['{{ $statusKey }}'] ?? 0) === 0 ? 'bg-white/50 text-slate-400' : ({{ $isActive ? 'true' : 'false' }} ? 'bg-slate-100 text-slate-700' : 'bg-white/70 text-slate-600'))"
+                                  x-text="statusCounts['{{ $statusKey }}'] ?? 0">
+                                {{ $statusCounts[$statusKey] ?? 0 }}
                             </span>
                         </a>
                     @endforeach
@@ -390,7 +396,7 @@
                 @endif
             </div>
 
-            <div class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
+            <div id="mod-list-container" class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
             @forelse($reports as $report)
                 @php
                     $effectiveStatus = $report->group_status ?? $report->status;
@@ -529,6 +535,11 @@
                     Tidak ada konten yang perlu dimoderasi di c/{{ $community->name }} saat ini.
                 </div>
             @endforelse
+            @if($reports->count() > 0)
+                <div x-show="emptyAfterMutation" style="display: none;" class="px-5 py-10 text-center text-xs text-slate-400">
+                    Tidak ada konten yang perlu dimoderasi di c/{{ $community->name }} saat ini.
+                </div>
+            @endif
         </div>
 
             @if($reports->hasPages())
@@ -668,12 +679,37 @@
                 flashType: 'success',
                 flashTimeout: null,
                 statusFilter: @js($statusFilter),
+                typeFilter: @js($typeFilter),
+                statusCounts: @js($statusCounts),
+                typeCounts: @js($typeCounts),
+                actionCounts: @js($actionCounts),
+                rowOverrides: {},
+                emptyAfterMutation: false,
 
                 openDetail(item) {
-                    this.selected = item;
+                    const override = this.rowOverrides[item.id] || {};
+                    this.selected = { ...item, ...override };
                     this.actionNote = '';
                     this.modalDeleteConfirm = false;
                     this.detailOpen = true;
+                },
+
+                syncCounters(data) {
+                    if (data.status_counts) {
+                        this.statusCounts = data.status_counts;
+                        const qEl = document.getElementById('mod-sidebar-queue');
+                        if (qEl) qEl.innerText = `${data.status_counts.queue ?? 0} laporan`;
+                        const aEl = document.getElementById('mod-sidebar-all');
+                        if (aEl) aEl.innerText = `${data.status_counts.all ?? 0}`;
+                    }
+                    if (data.type_counts) {
+                        this.typeCounts = data.type_counts;
+                    }
+                    if (data.action_counts) {
+                        this.actionCounts = data.action_counts;
+                        const lEl = document.getElementById('mod-sidebar-logs');
+                        if (lEl) lEl.innerText = `${data.action_counts.all ?? 0} log`;
+                    }
                 },
 
                 badgeClassForReportStatus(status) {
@@ -711,6 +747,7 @@
                             body: JSON.stringify({
                                 action,
                                 note: fromModal && this.actionNote ? this.actionNote.trim() : null,
+                                status_filter: this.statusFilter,
                             }),
                         });
 
@@ -721,12 +758,32 @@
                                 this.detailOpen = false;
                             }
 
+                            this.syncCounters(data);
+                            this.rowOverrides[reportId] = {
+                                ...(this.rowOverrides[reportId] || {}),
+                                statusLabel: data.report_status_label,
+                                targetState: data.target_state,
+                                targetStateLabel: data.target_state_label,
+                            };
+
                             const row = document.getElementById(`mod-row-${reportId}`);
-                            if (this.statusFilter === 'queue' || this.statusFilter === 'new' || this.statusFilter === 'reviewed') {
+                            const shouldRemove =
+                                this.statusFilter === 'queue'
+                                || this.statusFilter === 'new'
+                                || this.statusFilter === 'reviewed'
+                                || (this.statusFilter !== 'all' && data.report_status !== this.statusFilter);
+
+                            if (shouldRemove) {
                                 if (row) {
                                     row.style.transition = 'opacity 0.25s';
                                     row.style.opacity = '0';
-                                    setTimeout(() => row.remove(), 250);
+                                    setTimeout(() => {
+                                        row.remove();
+                                        const container = document.getElementById('mod-list-container');
+                                        if (container && container.querySelectorAll('[id^="mod-row-"]').length === 0) {
+                                            this.emptyAfterMutation = true;
+                                        }
+                                    }, 250);
                                 }
                             } else {
                                 const statusBadge = document.getElementById(`mod-status-${reportId}`);
