@@ -501,7 +501,12 @@
 
             drop(event) {
                 this.isDragging = false;
-                this.processFiles(event.dataTransfer.files);
+                const files = event.dataTransfer?.files;
+                if (!files || files.length === 0) {
+                    this.error = 'Gambar tidak terbaca sebagai file. Simpan gambar terlebih dahulu lalu unggah.';
+                    return;
+                }
+                this.processFiles(files);
             },
 
             removeImage(index) {

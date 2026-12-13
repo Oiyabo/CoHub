@@ -8,7 +8,9 @@ use App\Models\Post;
 use App\Models\User;
 use App\Support\SafeSchema;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PollTest extends TestCase
@@ -329,6 +331,42 @@ class PollTest extends TestCase
             ->getJson(route('posts.feed.order', ['tab' => 'polling']))
             ->assertOk()
             ->assertExactJson(['ids' => [$privatePollPost->id, $pollPost->id]]);
+    }
+
+    public function test_poll_post_image_url_uses_current_request_host_in_polling_tab(): void
+    {
+        Storage::fake('public');
+
+        $author = User::factory()->create();
+
+        $this->actingAs($author)
+            ->post(route('posts.store'), [
+                'title' => 'Polling Bergambar',
+                'content' => 'Tes gambar bersama polling.',
+                'images' => [UploadedFile::fake()->image('banner-test.png', 640, 480)],
+                'poll_enabled' => '1',
+                'poll_question' => 'Pilih pantai favorit:',
+                'poll_options' => ['Pasir Putih', 'Sari Ringgung'],
+            ])
+            ->assertRedirect();
+
+        $post = Post::with(['images', 'poll'])->where('title', 'Polling Bergambar')->firstOrFail();
+        $this->assertCount(1, $post->images);
+        $this->assertNotNull($post->poll);
+
+        $imagePath = $post->images->first()->image_path;
+        Storage::disk('public')->assertExists($imagePath);
+
+        $this->actingAs($author)
+            ->get('http://127.0.0.1:8000/dashboard?tab=polling')
+            ->assertOk()
+            ->assertSee('http://127.0.0.1:8000/storage/' . $imagePath, false)
+            ->assertDontSee('http://localhost/storage/' . $imagePath, false);
+
+        $this->actingAs($author)
+            ->get('http://127.0.0.1:8000/feed?tab=polling')
+            ->assertOk()
+            ->assertSee('http://127.0.0.1:8000/storage/' . $imagePath, false);
     }
 
     public function test_private_community_poll_isolation_edit_and_missing_schema_safety(): void

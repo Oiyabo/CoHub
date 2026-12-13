@@ -20,6 +20,6 @@ class PostImage extends Model
 
     public function getImageUrlAttribute(): string
     {
-        return \App\Services\ImageService::url($this->image_path) ?? '';
+        return \App\Services\ImageService::url($this->image_path, useAssetForPublic: true) ?? '';
     }
 }
