@@ -109,7 +109,7 @@
                 {{ $comment->content }}
             </p>
 
-            <div class="flex items-center gap-3 mt-2 flex-wrap">
+            <div class="flex items-center gap-3 mt-2 flex-wrap leading-none">
                 <x-vote-button
                     :comment-id="$comment->id"
                     :score="$commentScore"
@@ -119,8 +119,8 @@
 
                 @auth
                     @can('update', $comment)
-                        <details>
-                            <summary class="text-[11px] text-amber-600 font-semibold cursor-pointer">
+                        <details class="inline-block leading-none open:w-full">
+                            <summary class="inline-flex items-center gap-1 h-6 text-[11px] text-amber-600 hover:text-amber-700 font-semibold leading-none cursor-pointer select-none">
                                 Edit
                             </summary>
 
@@ -156,23 +156,24 @@
                     @can('delete', $comment)
                         <form action="{{ route('comments.destroy', $comment) }}"
                               method="POST"
+                              class="inline-flex items-center m-0"
                               data-comment-ajax="delete"
                               onsubmit="return confirm('Yakin ingin menghapus komentar ini?')">
                             @csrf
                             @method('DELETE')
 
                             <button type="submit"
-                                    class="text-[11px] text-red-600 font-semibold hover:text-red-700">
+                                    class="inline-flex items-center h-6 text-[11px] text-red-600 font-semibold leading-none hover:text-red-700 cursor-pointer">
                                 Hapus
                             </button>
                         </form>
                     @endcan
 
                     @can('moderate', $comment)
-                        <form action="{{ route('comments.toggle-hide', $comment) }}" method="POST">
+                        <form action="{{ route('comments.toggle-hide', $comment) }}" method="POST" class="inline-flex items-center m-0">
                             @csrf
                             <button type="submit"
-                                    class="text-[11px] text-amber-700 font-semibold hover:text-amber-800 cursor-pointer">
+                                    class="inline-flex items-center h-6 text-[11px] text-amber-700 font-semibold leading-none hover:text-amber-800 cursor-pointer">
                                 Sembunyikan
                             </button>
                         </form>
@@ -181,7 +182,7 @@
                     @if(auth()->id() !== $comment->user_id)
                         <button type="button"
                                 @click="$dispatch('open-report', { type: 'comment', id: {{ $comment->id }}, label: @js('Komentar oleh ' . ($comment->user?->name ?? 'Pengguna')) })"
-                                class="text-[11px] text-slate-400 hover:text-rose-600 font-semibold cursor-pointer">
+                                class="inline-flex items-center h-6 text-[11px] text-slate-400 hover:text-rose-600 font-semibold leading-none cursor-pointer">
                             Laporkan
                         </button>
                     @endif

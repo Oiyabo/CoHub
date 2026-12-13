@@ -20,6 +20,10 @@ class SavedPostController extends Controller
         if (SafeSchema::hasTable('post_images')) {
             $relations[] = 'images';
         }
+        if (SafeSchema::hasTable('polls') && SafeSchema::hasTable('poll_options') && SafeSchema::hasTable('poll_votes')) {
+            $relations[] = 'poll.options.votes.user';
+            $relations[] = 'poll.votes';
+        }
 
         $postsQuery = $request->user()
             ->savedPosts()

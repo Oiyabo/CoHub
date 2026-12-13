@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Controllers\PollController;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdatePostRequest extends FormRequest
@@ -11,9 +12,22 @@ class UpdatePostRequest extends FormRequest
         return $this->user()?->can('update', $this->route('post')) ?? false;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->boolean('poll_enabled') && ! $this->boolean('remove_poll')) {
+            $this->merge([
+                'poll_question' => trim((string) $this->input('poll_question', '')),
+                'poll_options' => PollController::cleanOptions($this->input('poll_options', [])),
+            ]);
+        }
+    }
+
     public function rules(): array
     {
-        return [
+        $post = $this->route('post');
+        $pollEnabled = $this->boolean('poll_enabled') && ! $this->boolean('remove_poll');
+
+        return array_merge([
             'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string', 'max:500'],
 
@@ -30,7 +44,7 @@ class UpdatePostRequest extends FormRequest
             'remove_images.*' => ['integer', 'distinct'],
 
             'action' => ['nullable', 'in:publish'],
-        ];
+        ], PollController::validationRules($pollEnabled, $post));
     }
 
     public function attributes(): array
@@ -40,6 +54,9 @@ class UpdatePostRequest extends FormRequest
             'content' => 'isi diskusi',
             'images' => 'gambar',
             'images.*' => 'gambar',
+            'poll_question' => 'pertanyaan polling',
+            'poll_options' => 'opsi polling',
+            'poll_options.*' => 'opsi polling',
         ];
     }
 
@@ -52,6 +69,11 @@ class UpdatePostRequest extends FormRequest
             'images.*.max' => 'Ukuran setiap gambar maksimal 2 MB.',
             'remove_image.boolean' => 'Pilihan hapus gambar tidak valid.',
             'remove_images.*.distinct' => 'Gambar yang dipilih tidak valid.',
+            'poll_question.required' => 'Pertanyaan polling wajib diisi.',
+            'poll_options.required' => 'Polling membutuhkan minimal 2 opsi pilihan.',
+            'poll_options.min' => 'Polling membutuhkan minimal 2 opsi pilihan.',
+            'poll_options.max' => 'Maksimal 8 opsi dalam satu polling.',
+            'poll_options.*.distinct' => 'Setiap opsi polling harus berbeda.',
         ];
     }
 }

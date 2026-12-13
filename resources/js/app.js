@@ -3,10 +3,13 @@ import "./bootstrap";
 import Alpine from "alpinejs";
 import { createCommunityVisualUpload } from "./community-image-upload";
 import { createCommunityNameChecker } from "./community-name-checker";
+import { createPollForm, createPollCard } from "./poll";
 
 window.Alpine = Alpine;
 window.communityVisualUpload = createCommunityVisualUpload;
 window.communityNameChecker = createCommunityNameChecker;
+window.pollForm = createPollForm;
+window.pollCard = createPollCard;
 
 Alpine.start();
 

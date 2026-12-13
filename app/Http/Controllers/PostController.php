@@ -17,9 +17,10 @@ class PostController extends Controller
 {
     public function feed(Request $request)
     {
-        $posts = PostFeed::get($request->query('tab'));
+        $tab = PostFeed::normalizeTab($request->query('tab'));
+        $posts = PostFeed::get($tab);
 
-        return view('posts.partials.feed-list', compact('posts'));
+        return view('posts.partials.feed-list', compact('posts', 'tab'));
     }
 
     public function order(Request $request)
@@ -53,6 +54,9 @@ class PostController extends Controller
 
         $hasHiddenCol = SafeSchema::hasColumn('comments', 'is_hidden');
         $hasPostImages = SafeSchema::hasTable('post_images');
+        $hasPolls = SafeSchema::hasTable('polls')
+            && SafeSchema::hasTable('poll_options')
+            && SafeSchema::hasTable('poll_votes');
 
         $relations = [
             'user.moderatedCommunities',
@@ -63,6 +67,10 @@ class PostController extends Controller
         ];
         if ($hasPostImages) {
             $relations[] = 'images';
+        }
+        if ($hasPolls) {
+            $relations[] = 'poll.options.votes.user';
+            $relations[] = 'poll.votes';
         }
 
         $post->load($relations)->loadCount([
@@ -78,13 +86,20 @@ class PostController extends Controller
 
     public function saveDraft(Request $request)
     {
-        $data = $request->validate([
+        if ($request->boolean('poll_enabled')) {
+            $request->merge([
+                'poll_question' => trim((string) $request->input('poll_question', '')),
+                'poll_options' => PollController::cleanOptions($request->input('poll_options', [])),
+            ]);
+        }
+
+        $data = $request->validate(array_merge([
             'title' => ['nullable', 'string', 'max:255'],
             'content' => ['nullable', 'string', 'max:500'],
             'community_id' => ['nullable', 'integer', 'exists:communities,id'],
             'images' => ['nullable', 'array', 'max:5'],
             'images.*' => ['image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
-        ]);
+        ], PollController::validationRules($request->boolean('poll_enabled'))));
 
         if (!empty($data['community_id'])) {
             $isMember = $request->user()
@@ -99,13 +114,22 @@ class PostController extends Controller
             }
         }
 
-        unset($data['images']);
+        unset(
+            $data['images'],
+            $data['poll_enabled'],
+            $data['remove_poll'],
+            $data['poll_question'],
+            $data['poll_options'],
+            $data['poll_allow_multiple'],
+            $data['poll_duration']
+        );
 
         $data['status'] = 'draft';
 
         $post = $request->user()->posts()->create($data);
 
         $this->storeImages($post, $request->file('images', []));
+        PollController::syncPollForPost($post, $request);
 
         return redirect()
             ->route('posts.drafts')
@@ -117,6 +141,9 @@ class PostController extends Controller
         $relations = ['community'];
         if (SafeSchema::hasTable('post_images')) {
             $relations[] = 'images';
+        }
+        if (SafeSchema::hasTable('polls') && SafeSchema::hasTable('poll_options')) {
+            $relations[] = 'poll.options';
         }
 
         $posts = Post::where('user_id', auth()->id())
@@ -132,11 +159,20 @@ class PostController extends Controller
     {
         $data = $request->validated();
 
-        unset($data['images']);
+        unset(
+            $data['images'],
+            $data['poll_enabled'],
+            $data['remove_poll'],
+            $data['poll_question'],
+            $data['poll_options'],
+            $data['poll_allow_multiple'],
+            $data['poll_duration']
+        );
 
         $post = $request->user()->posts()->create($data);
 
         $this->storeImages($post, $request->file('images', []));
+        PollController::syncPollForPost($post, $request);
 
         return redirect()
             ->route('posts.show', $post)
@@ -150,6 +186,10 @@ class PostController extends Controller
         $relations = ['community'];
         if (SafeSchema::hasTable('post_images')) {
             $relations[] = 'images';
+        }
+        if (SafeSchema::hasTable('polls') && SafeSchema::hasTable('poll_options') && SafeSchema::hasTable('poll_votes')) {
+            $relations[] = 'poll.options';
+            $relations[] = 'poll.votes';
         }
 
         $post->load($relations);
@@ -180,7 +220,13 @@ class PostController extends Controller
             $data['images'],
             $data['remove_images'],
             $data['remove_image'],
-            $data['action']
+            $data['action'],
+            $data['poll_enabled'],
+            $data['remove_poll'],
+            $data['poll_question'],
+            $data['poll_options'],
+            $data['poll_allow_multiple'],
+            $data['poll_duration']
         );
 
         $hasPostImages = SafeSchema::hasTable('post_images');
@@ -223,6 +269,7 @@ class PostController extends Controller
         $post->update($data);
 
         $this->storeImages($post, $newImages);
+        PollController::syncPollForPost($post, $request);
 
         if ($post->status === 'draft') {
             return redirect()

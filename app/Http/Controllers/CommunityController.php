@@ -116,6 +116,10 @@ class CommunityController extends Controller
         if (SafeSchema::hasTable('post_images')) {
             $postRelations[] = 'images';
         }
+        if (SafeSchema::hasTable('polls') && SafeSchema::hasTable('poll_options') && SafeSchema::hasTable('poll_votes')) {
+            $postRelations[] = 'poll.options.votes.user';
+            $postRelations[] = 'poll.votes';
+        }
 
         $posts = $canViewContent
             ? $community->posts()

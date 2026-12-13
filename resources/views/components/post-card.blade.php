@@ -149,6 +149,8 @@
 
     <x-post-image :post="$post" />
 
+    <x-poll-card :post="$post" />
+
     <div class="flex items-center justify-between pt-3 border-t border-slate-100 text-xs">
         <div class="flex items-center gap-3">
             <x-vote-button

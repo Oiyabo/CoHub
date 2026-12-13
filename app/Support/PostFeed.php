@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class PostFeed
 {
-    public const TABS = ['untuk-anda', 'terbaru', 'teratas'];
+    public const TABS = ['untuk-anda', 'terbaru', 'teratas', 'polling'];
 
     public static function normalizeTab(?string $tab): string
     {
@@ -25,10 +25,17 @@ class PostFeed
 
         $hasCommentHidden = SafeSchema::hasColumn('comments', 'is_hidden');
         $hasPostImages = SafeSchema::hasTable('post_images');
+        $hasPolls = SafeSchema::hasTable('polls')
+            && SafeSchema::hasTable('poll_options')
+            && SafeSchema::hasTable('poll_votes');
 
         $relations = ['user.moderatedCommunities', 'community', 'votes', 'comments.user', 'comments.votes'];
         if ($hasPostImages) {
             $relations[] = 'images';
+        }
+        if ($hasPolls) {
+            $relations[] = 'poll.options.votes.user';
+            $relations[] = 'poll.votes';
         }
 
         $query = Post::query()
@@ -41,6 +48,7 @@ class PostFeed
             ]);
 
         self::applyVisibility($query, $user);
+        self::applyTabFilter($query, $tab);
         self::applyOrder($query, $tab, $user);
 
         return $query->limit($limit)->get();
@@ -55,9 +63,24 @@ class PostFeed
             ->select('posts.id');
 
         self::applyVisibility($query, $user);
+        self::applyTabFilter($query, $tab);
         self::applyOrder($query, $tab, $user);
 
         return $query->pluck('id');
+    }
+
+    public static function applyTabFilter(Builder|Relation $query, ?string $tab): void
+    {
+        if (self::normalizeTab($tab) !== 'polling') {
+            return;
+        }
+
+        if (! SafeSchema::hasTable('polls')) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
+
+        $query->whereHas('poll');
     }
 
     public static function applyVisibility(Builder|Relation $query, ?User $user = null): void
@@ -91,7 +114,7 @@ class PostFeed
                 "(select count(*) from votes where votes.post_id = posts.id and votes.vote_type = 'upvote')"
                 . " - (select count(*) from votes where votes.post_id = posts.id and votes.vote_type = 'downvote') desc"
             )->orderBy('posts.created_at', 'desc')->orderBy('posts.id', 'desc');
-        } elseif ($tab === 'terbaru') {
+        } elseif ($tab === 'terbaru' || $tab === 'polling') {
             $query->orderBy('posts.created_at', 'desc')->orderBy('posts.id', 'desc');
         } elseif ($tab === 'untuk-anda') {
             if ($user) {
