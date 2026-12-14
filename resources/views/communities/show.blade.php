@@ -471,6 +471,8 @@
                         <x-post-image :post="$post" />
                         <x-post-video :post="$post" />
 
+                        <x-poll-card :post="$post" />
+
                         @php
                             $userVoteOnPost = auth()->check()
                                 ? $post->votes->where('user_id', auth()->id())->first()?->vote_type

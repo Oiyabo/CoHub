@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -54,6 +55,11 @@ class Post extends Model
     {
         return $this->hasMany(Vote::class);
     }
+
+    public function poll(): HasOne
+    {
+        return $this->hasOne(Poll::class);
+    }
     public function savedByUsers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'saved_posts')
@@ -86,7 +92,7 @@ class Post extends Model
 
     public function getImageUrlAttribute(): ?string
     {
-        return \App\Services\ImageService::url($this->image_path);
+        return \App\Services\ImageService::url($this->image_path, useAssetForPublic: true);
     }
 
     public function hasVideo(): bool

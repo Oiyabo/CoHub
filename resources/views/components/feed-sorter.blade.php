@@ -27,34 +27,18 @@
                 if (this.loading || (next === this.tab && updateHistory)) return;
                 this.loading = true;
                 try {
-                    const res = await fetch('{{ route('posts.feed.order') }}?tab=' + encodeURIComponent(next), {
-                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    const res = await fetch('{{ route('posts.feed') }}?tab=' + encodeURIComponent(next), {
+                        headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
                     });
-                    if (!res.ok) throw new Error('Gagal memuat urutan feed');
-                    const data = await res.json();
+                    if (!res.ok) throw new Error('Gagal memuat feed');
+                    const html = await res.text();
 
                     const parent = this.$root.parentElement;
-                    const cards = {};
-                    let articles = parent.querySelectorAll(':scope > article');
-                    if (articles.length === 0) {
-                        articles = parent.querySelectorAll('article[data-post-id]');
-                    }
+                    parent.querySelectorAll('article[data-post-id], [data-feed-empty]').forEach((el) => el.remove());
 
-                    articles.forEach((card) => {
-                        let id = card.dataset.postId;
-                        if (!id) {
-                            const link = card.querySelector('a[href*="/posts/"]');
-                            const match = link && link.getAttribute('href').match(/\/posts\/(\d+)/);
-                            id = match ? match[1] : null;
-                        }
-                        if (id) cards[id] = card;
-                    });
-
-                    if (Array.isArray(data.ids)) {
-                        data.ids.forEach((id) => {
-                            if (cards[id]) parent.appendChild(cards[id]);
-                        });
-                    }
+                    const template = document.createElement('template');
+                    template.innerHTML = html.trim();
+                    parent.appendChild(template.content);
                     this.tab = next;
 
                     if (updateHistory) {
@@ -73,8 +57,8 @@
 </script>
 
 <div x-data="feedSorter('{{ $currentTab }}')"
-     class="flex items-center gap-1 bg-slate-200/60 rounded-xl p-1 w-fit text-xs font-semibold">
-    @foreach (['untuk-anda' => 'Untuk Anda', 'terbaru' => 'Terbaru', 'teratas' => 'Teratas'] as $key => $label)
+     class="flex items-center gap-1 bg-slate-200/60 rounded-xl p-1 w-fit text-xs font-semibold flex-wrap">
+    @foreach (['untuk-anda' => 'Untuk Anda', 'terbaru' => 'Terbaru', 'teratas' => 'Teratas', 'polling' => 'Polling'] as $key => $label)
         <button type="button"
                 @click="load('{{ $key }}')"
                 :disabled="loading"

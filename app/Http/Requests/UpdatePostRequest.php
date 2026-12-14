@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Controllers\PollController;
 use App\Services\VideoService;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -12,9 +13,22 @@ class UpdatePostRequest extends FormRequest
         return $this->user()?->can('update', $this->route('post')) ?? false;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->boolean('poll_enabled') && ! $this->boolean('remove_poll')) {
+            $this->merge([
+                'poll_question' => trim((string) $this->input('poll_question', '')),
+                'poll_options' => PollController::cleanOptions($this->input('poll_options', [])),
+            ]);
+        }
+    }
+
     public function rules(): array
     {
-        return [
+        $post = $this->route('post');
+        $pollEnabled = $this->boolean('poll_enabled') && ! $this->boolean('remove_poll');
+
+        return array_merge([
             'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string', 'max:500'],
 
@@ -33,7 +47,7 @@ class UpdatePostRequest extends FormRequest
             'remove_video' => ['nullable', 'boolean'],
 
             'action' => ['nullable', 'in:publish'],
-        ] + VideoService::validationRules();
+        ], VideoService::validationRules(), PollController::validationRules($pollEnabled, $post));
     }
 
     public function attributes(): array
@@ -44,6 +58,9 @@ class UpdatePostRequest extends FormRequest
             'images' => 'gambar',
             'images.*' => 'gambar',
             'video_path' => 'video',
+            'poll_question' => 'pertanyaan polling',
+            'poll_options' => 'opsi polling',
+            'poll_options.*' => 'opsi polling',
         ];
     }
 
@@ -57,6 +74,11 @@ class UpdatePostRequest extends FormRequest
             'remove_image.boolean' => 'Pilihan hapus gambar tidak valid.',
             'remove_images.*.distinct' => 'Gambar yang dipilih tidak valid.',
             'remove_video.boolean' => 'Pilihan hapus video tidak valid.',
+            'poll_question.required' => 'Pertanyaan polling wajib diisi.',
+            'poll_options.required' => 'Polling membutuhkan minimal 2 opsi pilihan.',
+            'poll_options.min' => 'Polling membutuhkan minimal 2 opsi pilihan.',
+            'poll_options.max' => 'Maksimal 8 opsi dalam satu polling.',
+            'poll_options.*.distinct' => 'Setiap opsi polling harus berbeda.',
         ] + VideoService::validationMessages();
     }
 }
