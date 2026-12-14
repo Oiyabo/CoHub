@@ -7,16 +7,24 @@
              x-data="{
                 content: @js(old('content', $post->content)),
                 selectedImages: [],
-                submitting: false,
-                submitAction: 'save'
+                ...postVideoUpload({
+                    presignUrl: @js(route('posts.video.presign')),
+                    discardUrl: @js(route('posts.video.discard')),
+                    maxBytes: {{ \App\Services\VideoService::MAX_BYTES }},
+                    initialPath: @js(old('video_path', '')),
+                    initialMimeType: @js(old('video_mime_type', '')),
+                    initialSize: @js(old('video_size', '')),
+                    initialToken: @js(old('video_upload_token', '')),
+                    defaultAction: 'save',
+                })
              }">
 
             <h1 class="text-base font-bold text-slate-800">Edit postingan</h1>
             <p class="text-xs text-slate-400 mt-0.5">{{ $post->community ? 'c/'.$post->community->name : 'Postingan umum' }}</p>
 
             <form method="POST" action="{{ route('posts.update', $post) }}" enctype="multipart/form-data"
-                  @submit="if (submitting) { $event.preventDefault(); return; } submitAction = $event.submitter?.dataset?.submitAction || 'save'; setTimeout(() => { submitting = true; }, 0)"
-                  @pageshow.window="submitting = false"
+                  @submit="handlePostSubmit($event)"
+                  @pageshow.window="submitting = false; isUploadingVideo = false;"
                   class="mt-4 space-y-4">
                 @csrf
                 @method('PATCH')
@@ -127,6 +135,38 @@
                     @enderror
                 </div>
 
+                @php
+                    $hasExistingVideo = \App\Support\SafeSchema::hasColumn('posts', 'video_path') && $post->hasVideo();
+                @endphp
+
+                @if ($hasExistingVideo)
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-2">Video saat ini</label>
+                        <x-post-video :post="$post" />
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-[11px] text-slate-400">
+                                {{ $post->formatted_video_size ? 'Ukuran: ' . $post->formatted_video_size : 'Video terlampir' }}
+                            </span>
+                            <label class="flex items-center gap-1.5 text-[11px] text-red-600 cursor-pointer">
+                                <input type="checkbox"
+                                       name="remove_video"
+                                       value="1"
+                                       @checked(old('remove_video'))
+                                       class="rounded border-slate-300">
+                                Hapus video saat ini
+                            </label>
+                        </div>
+                        @error('remove_video')
+                            <p class="text-[11px] text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+                @endif
+
+                @include('posts.partials.video-upload-field', [
+                    'label' => $hasExistingVideo ? 'Ganti video (Opsional)' : 'Video (Opsional)',
+                    'replaceHint' => $hasExistingVideo,
+                ])
+
                 <div class="flex items-center justify-between pt-4 border-t border-slate-100">
                     <a href="{{ route('posts.show', $post) }}"
                        class="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors">
@@ -145,7 +185,7 @@
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                             </svg>
-                            <span x-text="submitting && submitAction === 'save' ? 'Menyimpan...' : 'Simpan perubahan'">Simpan perubahan</span>
+                            <span x-text="submitting && submitAction === 'save' ? (isUploadingVideo ? 'Mengunggah video...' : 'Menyimpan...') : 'Simpan perubahan'">Simpan perubahan</span>
                         </button>
 
                         @if ($post->status === 'draft')
@@ -160,7 +200,7 @@
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                                 </svg>
-                                <span x-text="submitting && submitAction === 'publish' ? 'Mempublikasikan...' : 'Publikasikan'">Publikasikan</span>
+                                <span x-text="submitting && submitAction === 'publish' ? (isUploadingVideo ? 'Mengunggah video...' : 'Mempublikasikan...') : 'Publikasikan'">Publikasikan</span>
                             </button>
                         @endif
                     </div>

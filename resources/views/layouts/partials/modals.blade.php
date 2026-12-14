@@ -20,10 +20,23 @@
         </div>
 
         <form action="{{ route('posts.store') }}" method="POST" enctype="multipart/form-data" class="mt-4 space-y-4 overflow-y-auto overflow-x-hidden flex-1 min-w-0 overscroll-contain no-scrollbar"
-              x-data="{ content: @js(old('content', '')), submitting: false, submitAction: 'publish', ...postImageUpload() }"
-              @submit="if (submitting) { $event.preventDefault(); return; } submitAction = $event.submitter?.dataset?.submitAction || 'publish'; setTimeout(() => { submitting = true; }, 0)"
-              @pageshow.window="submitting = false"
-              x-init="{{ $errors->hasAny(['community_id', 'title', 'content', 'images', 'images.0']) ? 'createPostOpen = true' : '' }}">
+              x-data="{
+                  content: @js(old('content', '')),
+                  ...postImageUpload(),
+                  ...postVideoUpload({
+                      presignUrl: @js(route('posts.video.presign')),
+                      discardUrl: @js(route('posts.video.discard')),
+                      maxBytes: {{ \App\Services\VideoService::MAX_BYTES }},
+                      initialPath: @js(old('video_path', '')),
+                      initialMimeType: @js(old('video_mime_type', '')),
+                      initialSize: @js(old('video_size', '')),
+                      initialToken: @js(old('video_upload_token', '')),
+                      defaultAction: 'publish',
+                  })
+              }"
+              @submit="handlePostSubmit($event)"
+              @pageshow.window="submitting = false; isUploadingVideo = false;"
+              x-init="{{ $errors->hasAny(['community_id', 'title', 'content', 'images', 'images.0', 'video_path', 'video_upload_token', 'video_size']) ? 'createPostOpen = true' : '' }}">
             @csrf
 
             @php
@@ -179,6 +192,8 @@
                 @enderror
             </div>
 
+            @include('posts.partials.video-upload-field')
+
             <div class="flex items-center justify-between pt-4 border-t border-slate-100 shrink-0">
                 <button type="submit"
                     formaction="{{ route('posts.drafts.store') }}"
@@ -191,7 +206,7 @@
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                     </svg>
-                    <span x-text="submitting && submitAction === 'draft' ? 'Menyimpan...' : 'Simpan draft'">Simpan draft</span>
+                    <span x-text="submitting && submitAction === 'draft' ? (isUploadingVideo ? 'Mengunggah video...' : 'Menyimpan...') : 'Simpan draft'">Simpan draft</span>
                 </button>
 
                 <div class="flex items-center gap-3">
@@ -204,7 +219,7 @@
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                         </svg>
-                        <span x-text="submitting && submitAction === 'publish' ? 'Memposting...' : 'Posting'">Posting</span>
+                        <span x-text="submitting && submitAction === 'publish' ? (isUploadingVideo ? 'Mengunggah video...' : 'Memposting...') : 'Posting'">Posting</span>
                     </button>
                 </div>
             </div>

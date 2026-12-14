@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Community;
+use App\Services\VideoService;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StorePostRequest extends FormRequest
@@ -47,7 +48,7 @@ class StorePostRequest extends FormRequest
                 'mimes:jpeg,png,jpg,webp',
                 'max:2048',
             ],
-        ];
+        ] + VideoService::validationRules();
     }
 
     public function attributes(): array
@@ -58,6 +59,7 @@ class StorePostRequest extends FormRequest
             'content' => 'isi diskusi',
             'images' => 'gambar',
             'images.*' => 'gambar',
+            'video_path' => 'video',
         ];
     }
 
@@ -69,6 +71,6 @@ class StorePostRequest extends FormRequest
             'images.*.image' => 'Setiap file harus berupa gambar.',
             'images.*.mimes' => 'Format gambar harus PNG, JPG, atau WEBP.',
             'images.*.max' => 'Ukuran setiap gambar maksimal 2 MB.',
-        ];
+        ] + VideoService::validationMessages();
     }
 }

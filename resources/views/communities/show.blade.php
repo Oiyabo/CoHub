@@ -469,6 +469,7 @@
                         <p class="text-xs text-slate-600 leading-relaxed mb-3 line-clamp-3">{{ $post->content }}</p>
 
                         <x-post-image :post="$post" />
+                        <x-post-video :post="$post" />
 
                         @php
                             $userVoteOnPost = auth()->check()

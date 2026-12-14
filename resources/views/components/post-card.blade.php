@@ -21,7 +21,7 @@
          data-post-id="{{ $post->id }}"
          class="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs {{ !$detail ? 'cursor-pointer hover:border-blue-300 transition-colors' : '' }}"
          @if(!$detail)
-             onclick="if (!event.target.closest('a, button, form, summary, [data-no-nav]') && !window.getSelection().toString()) window.location.href = '{{ route('posts.show', $post) }}'"
+             onclick="if (!event.target.closest('a, button, form, summary, video, [data-no-nav]') && !window.getSelection().toString()) window.location.href = '{{ route('posts.show', $post) }}'"
          @endif>
 
     <div class="flex items-center justify-between gap-3 mb-2.5">
@@ -148,6 +148,7 @@
     @endif
 
     <x-post-image :post="$post" />
+    <x-post-video :post="$post" />
 
     <div class="flex items-center justify-between pt-3 border-t border-slate-100 text-xs">
         <div class="flex items-center gap-3">

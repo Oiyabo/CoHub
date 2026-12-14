@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\User;
 use App\Services\ImageService;
+use App\Services\ModerationService;
 use App\Support\PostFeed;
 use App\Support\SafeSchema;
 use Illuminate\Http\RedirectResponse;
@@ -205,6 +206,14 @@ class ProfileController extends Controller
         $avatarPath = $user->avatar_path;
         $bannerPath = $user->banner_path;
         $userId = $user->id;
+
+        $postQuery = $user->posts();
+        if (SafeSchema::hasTable('post_images')) {
+            $postQuery->with('images');
+        }
+        foreach ($postQuery->cursor() as $post) {
+            ModerationService::deletePostAssets($post);
+        }
 
         Auth::logout();
 

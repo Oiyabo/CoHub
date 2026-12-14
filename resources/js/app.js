@@ -3,10 +3,12 @@ import "./bootstrap";
 import Alpine from "alpinejs";
 import { createCommunityVisualUpload } from "./community-image-upload";
 import { createCommunityNameChecker } from "./community-name-checker";
+import { createPostVideoUpload } from "./post-video-upload";
 
 window.Alpine = Alpine;
 window.communityVisualUpload = createCommunityVisualUpload;
 window.communityNameChecker = createCommunityNameChecker;
+window.postVideoUpload = createPostVideoUpload;
 
 Alpine.start();
 

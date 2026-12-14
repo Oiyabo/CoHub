@@ -43,6 +43,10 @@ class ModerationService
                     ImageService::delete($image->image_path, $disk);
                 }
             }
+
+            if (SafeSchema::hasColumn('posts', 'video_path') && filled($post->video_path)) {
+                VideoService::delete($post->video_path);
+            }
         } catch (\Throwable) {
         }
     }

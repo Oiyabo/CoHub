@@ -61,18 +61,36 @@
                         $draftImages = \App\Support\SafeSchema::hasTable('post_images') ? ($post->images ?? collect()) : collect();
                         $previewImageUrl = $post->image_url ?? $draftImages->first()?->image_url;
                         $totalImages = ($post->image_url ? 1 : 0) + $draftImages->count();
+                        $hasDraftVideo = \App\Support\SafeSchema::hasColumn('posts', 'video_path') && $post->hasVideo();
                     @endphp
-                    @if($previewImageUrl)
-                        <div class="relative shrink-0">
-                            <img
-                                src="{{ $previewImageUrl }}"
-                                alt="Gambar draft"
-                                class="w-24 h-24 object-cover rounded-xl border border-slate-100"
-                            >
-                            @if($totalImages > 1)
-                                <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold">
-                                    +{{ $totalImages - 1 }}
-                                </span>
+                    @if($previewImageUrl || $hasDraftVideo)
+                        <div class="flex items-center gap-2 shrink-0">
+                            @if($previewImageUrl)
+                                <div class="relative shrink-0">
+                                    <img
+                                        src="{{ $previewImageUrl }}"
+                                        alt="Gambar draft"
+                                        class="w-24 h-24 object-cover rounded-xl border border-slate-100"
+                                    >
+                                    @if($totalImages > 1)
+                                        <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold">
+                                            +{{ $totalImages - 1 }}
+                                        </span>
+                                    @endif
+                                </div>
+                            @endif
+
+                            @if($hasDraftVideo)
+                                <div class="w-24 h-24 rounded-xl bg-slate-900 text-white border border-slate-200 flex flex-col items-center justify-center gap-1 px-2 text-center">
+                                    <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                                              d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                    </svg>
+                                    <span class="text-[10px] font-bold">Video</span>
+                                    @if($post->formatted_video_size)
+                                        <span class="text-[9px] text-slate-300">{{ $post->formatted_video_size }}</span>
+                                    @endif
+                                </div>
                             @endif
                         </div>
                     @endif

@@ -15,12 +15,19 @@ class Post extends Model
     use HasFactory;
 
     protected $fillable = [
-    'user_id',
-    'community_id',
-    'title',
-    'content',
-    'image_path',
-    'status',
+        'user_id',
+        'community_id',
+        'title',
+        'content',
+        'image_path',
+        'video_path',
+        'video_mime_type',
+        'video_size',
+        'status',
+    ];
+
+    protected $casts = [
+        'video_size' => 'integer',
     ];
 
     public function user(): BelongsTo
@@ -80,6 +87,21 @@ class Post extends Model
     public function getImageUrlAttribute(): ?string
     {
         return \App\Services\ImageService::url($this->image_path);
+    }
+
+    public function hasVideo(): bool
+    {
+        return filled($this->video_path);
+    }
+
+    public function getVideoUrlAttribute(): ?string
+    {
+        return \App\Services\VideoService::url($this->video_path);
+    }
+
+    public function getFormattedVideoSizeAttribute(): ?string
+    {
+        return \App\Services\VideoService::formatBytes($this->video_size);
     }
 
     public function buildCommentTree(): Collection

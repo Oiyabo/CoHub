@@ -7,6 +7,7 @@ use App\Http\Requests\UpdatePostRequest;
 use App\Models\Post;
 use App\Services\ImageService;
 use App\Services\ModerationService;
+use App\Services\VideoService;
 use App\Support\PostFeed;
 use App\Support\SafeSchema;
 use Illuminate\Http\Request;
@@ -84,7 +85,7 @@ class PostController extends Controller
             'community_id' => ['nullable', 'integer', 'exists:communities,id'],
             'images' => ['nullable', 'array', 'max:5'],
             'images.*' => ['image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
-        ]);
+        ] + VideoService::validationRules(), VideoService::validationMessages());
 
         if (!empty($data['community_id'])) {
             $isMember = $request->user()
@@ -99,7 +100,18 @@ class PostController extends Controller
             }
         }
 
-        unset($data['images']);
+        unset(
+            $data['images'],
+            $data['video_path'],
+            $data['video_mime_type'],
+            $data['video_size'],
+            $data['video_upload_token']
+        );
+
+        $videoData = VideoService::resolveValidatedVideo($request);
+        if ($videoData !== null) {
+            $data = array_merge($data, $videoData);
+        }
 
         $data['status'] = 'draft';
 
@@ -132,7 +144,18 @@ class PostController extends Controller
     {
         $data = $request->validated();
 
-        unset($data['images']);
+        unset(
+            $data['images'],
+            $data['video_path'],
+            $data['video_mime_type'],
+            $data['video_size'],
+            $data['video_upload_token']
+        );
+
+        $videoData = VideoService::resolveValidatedVideo($request);
+        if ($videoData !== null) {
+            $data = array_merge($data, $videoData);
+        }
 
         $post = $request->user()->posts()->create($data);
 
@@ -175,11 +198,21 @@ class PostController extends Controller
         $removeImageIds = $request->input('remove_images', []);
         $removeLegacyImage = $request->boolean('remove_image')
             && filled($post->image_path);
+        $hasVideoCol = SafeSchema::hasColumn('posts', 'video_path');
+        $oldVideoPath = $hasVideoCol ? $post->video_path : null;
+        $removeVideo = $request->boolean('remove_video')
+            && $hasVideoCol
+            && filled($oldVideoPath);
 
         unset(
             $data['images'],
             $data['remove_images'],
             $data['remove_image'],
+            $data['remove_video'],
+            $data['video_path'],
+            $data['video_mime_type'],
+            $data['video_size'],
+            $data['video_upload_token'],
             $data['action']
         );
 
@@ -205,6 +238,8 @@ class PostController extends Controller
             ]);
         }
 
+        $newVideoData = VideoService::resolveValidatedVideo($request);
+
         foreach ($imagesToRemove as $image) {
             ImageService::delete($image->image_path);
             $image->delete();
@@ -220,7 +255,21 @@ class PostController extends Controller
             $data['image_path'] = null;
         }
 
+        if ($newVideoData !== null) {
+            $data = array_merge($data, $newVideoData);
+        } elseif ($removeVideo) {
+            $data['video_path'] = null;
+            $data['video_mime_type'] = null;
+            $data['video_size'] = null;
+        }
+
         $post->update($data);
+
+        if ($newVideoData !== null && filled($oldVideoPath) && $oldVideoPath !== $newVideoData['video_path']) {
+            VideoService::delete($oldVideoPath);
+        } elseif ($newVideoData === null && $removeVideo && filled($oldVideoPath)) {
+            VideoService::delete($oldVideoPath);
+        }
 
         $this->storeImages($post, $newImages);
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\PostController;
+use App\Http\Controllers\PostVideoController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -25,6 +26,14 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/posts/drafts', [PostController::class, 'saveDraft'])
         ->name('posts.drafts.store');
+    // Route Video Upload (Backblaze B2 Presigned)
+    Route::post('/posts/video/presign', [PostVideoController::class, 'presign'])
+        ->middleware('throttle:30,1')
+        ->name('posts.video.presign');
+    Route::post('/posts/video/discard', [PostVideoController::class, 'discard'])
+        ->middleware('throttle:30,1')
+        ->name('posts.video.discard');
+
     // Route Postingan
     Route::post('/posts', [PostController::class, 'store'])
         ->name('posts.store');

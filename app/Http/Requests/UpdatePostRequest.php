@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Services\VideoService;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdatePostRequest extends FormRequest
@@ -29,8 +30,10 @@ class UpdatePostRequest extends FormRequest
             'remove_images' => ['nullable', 'array'],
             'remove_images.*' => ['integer', 'distinct'],
 
+            'remove_video' => ['nullable', 'boolean'],
+
             'action' => ['nullable', 'in:publish'],
-        ];
+        ] + VideoService::validationRules();
     }
 
     public function attributes(): array
@@ -40,6 +43,7 @@ class UpdatePostRequest extends FormRequest
             'content' => 'isi diskusi',
             'images' => 'gambar',
             'images.*' => 'gambar',
+            'video_path' => 'video',
         ];
     }
 
@@ -52,6 +56,7 @@ class UpdatePostRequest extends FormRequest
             'images.*.max' => 'Ukuran setiap gambar maksimal 2 MB.',
             'remove_image.boolean' => 'Pilihan hapus gambar tidak valid.',
             'remove_images.*.distinct' => 'Gambar yang dipilih tidak valid.',
-        ];
+            'remove_video.boolean' => 'Pilihan hapus video tidak valid.',
+        ] + VideoService::validationMessages();
     }
 }

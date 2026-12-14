@@ -102,9 +102,16 @@
                             </a>
 
                             <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                                <span class="text-[11px] text-slate-400">
-                                    {{ $post->comments_count }} komentar
-                                </span>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[11px] text-slate-400">
+                                        {{ $post->comments_count }} komentar
+                                    </span>
+                                    @if(\App\Support\SafeSchema::hasColumn('posts', 'video_path') && $post->hasVideo())
+                                        <span class="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
+                                            Video
+                                        </span>
+                                    @endif
+                                </div>
 
                                 @auth
                                     @if(auth()->id() !== $post->user_id)
