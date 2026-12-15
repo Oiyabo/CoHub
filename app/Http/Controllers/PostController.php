@@ -88,8 +88,13 @@ class PostController extends Controller
     public function saveDraft(Request $request)
     {
         if ($request->boolean('poll_enabled')) {
+            $question = trim((string) $request->input('poll_question', ''));
+            if ($question === '') {
+                $question = trim((string) $request->input('title', ''));
+            }
+
             $request->merge([
-                'poll_question' => trim((string) $request->input('poll_question', '')),
+                'poll_question' => $question,
                 'poll_options' => PollController::cleanOptions($request->input('poll_options', [])),
             ]);
         }
@@ -100,11 +105,7 @@ class PostController extends Controller
             'community_id' => ['nullable', 'integer', 'exists:communities,id'],
             'images' => ['nullable', 'array', 'max:5'],
             'images.*' => ['image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
-<<<<<<< HEAD
-        ] + VideoService::validationRules(), VideoService::validationMessages());
-=======
-        ], PollController::validationRules($request->boolean('poll_enabled'))));
->>>>>>> ada00eb8ac16ada20106b670e838ede0d8b5172a
+        ], VideoService::validationRules(), PollController::validationRules($request->boolean('poll_enabled'))), VideoService::validationMessages());
 
         if (!empty($data['community_id'])) {
             $isMember = $request->user()
@@ -121,18 +122,10 @@ class PostController extends Controller
 
         unset(
             $data['images'],
-<<<<<<< HEAD
             $data['video_path'],
             $data['video_mime_type'],
             $data['video_size'],
-            $data['video_upload_token']
-        );
-
-        $videoData = VideoService::resolveValidatedVideo($request);
-        if ($videoData !== null) {
-            $data = array_merge($data, $videoData);
-        }
-=======
+            $data['video_upload_token'],
             $data['poll_enabled'],
             $data['remove_poll'],
             $data['poll_question'],
@@ -140,7 +133,11 @@ class PostController extends Controller
             $data['poll_allow_multiple'],
             $data['poll_duration']
         );
->>>>>>> ada00eb8ac16ada20106b670e838ede0d8b5172a
+
+        $videoData = VideoService::resolveValidatedVideo($request);
+        if ($videoData !== null) {
+            $data = array_merge($data, $videoData);
+        }
 
         $data['status'] = 'draft';
 
@@ -179,18 +176,10 @@ class PostController extends Controller
 
         unset(
             $data['images'],
-<<<<<<< HEAD
             $data['video_path'],
             $data['video_mime_type'],
             $data['video_size'],
-            $data['video_upload_token']
-        );
-
-        $videoData = VideoService::resolveValidatedVideo($request);
-        if ($videoData !== null) {
-            $data = array_merge($data, $videoData);
-        }
-=======
+            $data['video_upload_token'],
             $data['poll_enabled'],
             $data['remove_poll'],
             $data['poll_question'],
@@ -198,7 +187,11 @@ class PostController extends Controller
             $data['poll_allow_multiple'],
             $data['poll_duration']
         );
->>>>>>> ada00eb8ac16ada20106b670e838ede0d8b5172a
+
+        $videoData = VideoService::resolveValidatedVideo($request);
+        if ($videoData !== null) {
+            $data = array_merge($data, $videoData);
+        }
 
         $post = $request->user()->posts()->create($data);
 
@@ -256,14 +249,11 @@ class PostController extends Controller
             $data['images'],
             $data['remove_images'],
             $data['remove_image'],
-<<<<<<< HEAD
             $data['remove_video'],
             $data['video_path'],
             $data['video_mime_type'],
             $data['video_size'],
             $data['video_upload_token'],
-            $data['action']
-=======
             $data['action'],
             $data['poll_enabled'],
             $data['remove_poll'],
@@ -271,7 +261,6 @@ class PostController extends Controller
             $data['poll_options'],
             $data['poll_allow_multiple'],
             $data['poll_duration']
->>>>>>> ada00eb8ac16ada20106b670e838ede0d8b5172a
         );
 
         $hasPostImages = SafeSchema::hasTable('post_images');

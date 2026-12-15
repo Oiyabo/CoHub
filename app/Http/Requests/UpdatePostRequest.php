@@ -16,8 +16,13 @@ class UpdatePostRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         if ($this->boolean('poll_enabled') && ! $this->boolean('remove_poll')) {
+            $question = trim((string) $this->input('poll_question', ''));
+            if ($question === '') {
+                $question = trim((string) $this->input('title', ''));
+            }
+
             $this->merge([
-                'poll_question' => trim((string) $this->input('poll_question', '')),
+                'poll_question' => $question,
                 'poll_options' => PollController::cleanOptions($this->input('poll_options', [])),
             ]);
         }

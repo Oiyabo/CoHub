@@ -22,7 +22,14 @@ export function createPollForm(initial = {}) {
                 if (event.detail && typeof event.detail.withPoll === 'boolean') {
                     this.enabled = event.detail.withPoll;
                     this.removePoll = false;
+                    window.dispatchEvent(new CustomEvent('poll-form-toggled', {
+                        detail: { active: this.enabled && !this.removePoll },
+                    }));
                 }
+            });
+
+            window.addEventListener('toggle-create-poll', () => {
+                this.toggleEnabled();
             });
         },
 
@@ -36,6 +43,16 @@ export function createPollForm(initial = {}) {
                     }
                 }
             }
+            window.dispatchEvent(new CustomEvent('poll-form-toggled', {
+                detail: { active: this.enabled && !this.removePoll },
+            }));
+        },
+
+        closePoll() {
+            this.enabled = false;
+            window.dispatchEvent(new CustomEvent('poll-form-toggled', {
+                detail: { active: false },
+            }));
         },
 
         addOption() {
@@ -197,18 +214,6 @@ export function createPollCard(initialPoll, isAuthenticated = false) {
             }
 
             return `${votes} suara`;
-        },
-
-        optionBadgeClass(index) {
-            const palette = [
-                'bg-blue-50 text-blue-700 border-blue-200',
-                'bg-emerald-50 text-emerald-700 border-emerald-200',
-                'bg-violet-50 text-violet-700 border-violet-200',
-                'bg-amber-50 text-amber-800 border-amber-200',
-                'bg-rose-50 text-rose-700 border-rose-200',
-                'bg-cyan-50 text-cyan-700 border-cyan-200',
-            ];
-            return palette[index % palette.length];
         },
 
         optionBarClass(index) {

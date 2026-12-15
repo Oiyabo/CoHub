@@ -77,6 +77,41 @@ class PollTest extends TestCase
         $this->assertNotNull($draft->poll);
     }
 
+    public function test_poll_composer_integrates_inside_post_modal_and_falls_back_to_post_title(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee('withPoll: true', false)
+            ->assertSee('toggle-create-poll', false)
+            ->assertSee('Panjang jajak pendapat:');
+
+        $this->actingAs($user)
+            ->post(route('posts.store'), [
+                'title' => 'Besok bahas topik apa?',
+                'content' => 'Pilih topik diskusi yang paling dibutuhkan.',
+                'poll_enabled' => '1',
+                'poll_question' => '',
+                'poll_options' => ['Laravel Eloquent', 'Alpine.js'],
+                'poll_duration' => '24h',
+            ])
+            ->assertRedirect();
+
+        $post = Post::with('poll.options')->where('title', 'Besok bahas topik apa?')->firstOrFail();
+        $this->assertNotNull($post->poll);
+        $this->assertSame('Besok bahas topik apa?', $post->poll->question);
+        $this->assertCount(2, $post->poll->options);
+
+        $this->actingAs($user)
+            ->get(route('posts.show', $post))
+            ->assertOk()
+            ->assertSee('Besok bahas topik apa?')
+            ->assertDontSee('<p class="text-sm font-bold text-slate-900 leading-snug" x-text="poll.question"></p>', false)
+            ->assertDontSee("'Opsi '", false);
+    }
+
     public function test_single_choice_whatsapp_style_vote_switch_and_toggle_cancel(): void
     {
         $author = User::factory()->create();

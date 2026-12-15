@@ -41,7 +41,9 @@
         </div>
     </div>
 
-    <p class="text-sm font-bold text-slate-900 leading-snug" x-text="poll.question"></p>
+    @if(mb_strtolower(trim($pollSummary['question'])) !== mb_strtolower(trim($post->title)))
+        <p class="text-sm font-bold text-slate-900 leading-snug" x-text="poll.question"></p>
+    @endif
 
     <div class="space-y-2">
         <template x-for="(opt, idx) in poll.options" :key="opt.id">
@@ -69,9 +71,6 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
                             </svg>
                         </span>
-                        <span class="px-1.5 py-0.5 rounded-md border text-[10px] font-bold shrink-0"
-                              :class="optionBadgeClass(idx)"
-                              x-text="'Opsi ' + (opt.option_number || (idx + 1))"></span>
                         <span class="text-xs font-semibold text-slate-800 break-words" x-text="opt.option_text"></span>
                     </div>
 
@@ -148,9 +147,6 @@
                             <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
                                 <div class="flex items-center justify-between gap-2 flex-wrap">
                                     <div class="flex items-center gap-2 min-w-0">
-                                        <span class="px-2 py-0.5 rounded-md border text-[10px] font-bold shrink-0"
-                                              :class="optionBadgeClass(idx)"
-                                              x-text="'Opsi ' + (opt.option_number || (idx + 1))"></span>
                                         <span class="text-xs font-bold text-slate-900 break-words" x-text="opt.option_text"></span>
                                         <span x-show="opt.selected"
                                               class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-600 text-white shrink-0">

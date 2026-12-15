@@ -22,6 +22,9 @@
         <form action="{{ route('posts.store') }}" method="POST" enctype="multipart/form-data" class="mt-4 space-y-4 overflow-y-auto overflow-x-hidden flex-1 min-w-0 overscroll-contain no-scrollbar"
               x-data="{
                   content: @js(old('content', '')),
+                  showImages: @js($errors->hasAny(['images', 'images.0'])),
+                  showVideo: @js($errors->hasAny(['video_path', 'video_upload_token', 'video_size']) || filled(old('video_path'))),
+                  showPoll: @js((bool) old('poll_enabled') || $errors->hasAny(['poll_question', 'poll_options', 'poll_options.0', 'poll_options.1', 'poll_options.*'])),
                   ...postImageUpload(),
                   ...postVideoUpload({
                       presignUrl: @js(route('posts.video.presign')),
@@ -34,6 +37,8 @@
                       defaultAction: 'publish',
                   })
               }"
+              @poll-form-toggled.window="showPoll = Boolean($event.detail?.active)"
+              @open-create-post.window="if ($event.detail && typeof $event.detail.withPoll === 'boolean') { showPoll = $event.detail.withPoll; }"
               @submit="handlePostSubmit($event)"
               @pageshow.window="submitting = false; isUploadingVideo = false;"
               x-init="{{ $errors->hasAny(['community_id', 'title', 'content', 'images', 'images.0', 'video_path', 'video_upload_token', 'video_size', 'poll_question', 'poll_options', 'poll_options.0', 'poll_options.1', 'poll_options.*']) ? 'createPostOpen = true' : '' }}">
@@ -128,10 +133,18 @@
                 @enderror
             </div>
 
-            <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Gambar (Opsional)
-                </label>
+            <div x-show="showImages || images.length > 0" x-transition style="display: none;">
+                <div class="flex items-center justify-between mb-1.5">
+                    <label class="block text-xs font-semibold text-slate-700">
+                        Gambar <span class="font-normal text-slate-400">(Maks 5 file)</span>
+                    </label>
+                    <button type="button"
+                            x-show="images.length === 0"
+                            @click="showImages = false"
+                            class="text-[11px] font-semibold text-slate-400 hover:text-slate-600 cursor-pointer">
+                        Tutup
+                    </button>
+                </div>
 
                 <input type="file" name="images[]" x-ref="file"
                        accept="image/png,image/jpeg,image/webp"
@@ -192,9 +205,63 @@
                 @enderror
             </div>
 
-            @include('posts.partials.video-upload-field')
+            <div x-show="showVideo || videoFile || videoPath" x-transition style="display: none;">
+                @include('posts.partials.video-upload-field')
+            </div>
 
-            <x-poll-form />
+            <x-poll-form :inline-trigger="false" />
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[11px] font-medium text-slate-400 mr-0.5">Tambahkan:</span>
+
+                    <button type="button"
+                            @click="showImages = !showImages"
+                            :class="(showImages || images.length > 0)
+                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-blue-600'"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="16" rx="2.5" stroke-width="2"></rect>
+                            <circle cx="8.5" cy="9.5" r="1.5" fill="currentColor"></circle>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 15l-5-5L5 20"></path>
+                        </svg>
+                        <span>Gambar</span>
+                        <span x-show="images.length > 0"
+                              style="display: none;"
+                              class="px-1.5 py-0.5 leading-none rounded-full bg-blue-600 text-white text-[10px] font-bold"
+                              x-text="images.length"></span>
+                    </button>
+
+                    <button type="button"
+                            @click="showVideo = !showVideo"
+                            :class="(showVideo || videoFile || videoPath)
+                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-blue-600'"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                  d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        <span>Video</span>
+                    </button>
+
+                    @if(\App\Support\SafeSchema::hasTable('polls') && \App\Support\SafeSchema::hasTable('poll_options'))
+                        <button type="button"
+                                @click="$dispatch('toggle-create-poll')"
+                                :class="showPoll
+                                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-blue-600'"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer">
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                      d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                            </svg>
+                            <span>Polling</span>
+                        </button>
+                    @endif
+                </div>
+            </div>
 
             <div class="flex items-center justify-between pt-4 border-t border-slate-100 shrink-0">
                 <button type="submit"
